@@ -100,4 +100,4 @@ def test_startup_prompt_sends_control_and_coin_buttons(monkeypatch):
     control.send_startup_prompt({"coins": {"PF_ETHUSD": {"enabled": True, "timeframe": "1h"}}})
     assert len(sent) == 2
     assert "کنترل چندارزی" in sent[0]["text"]
-    assert "🟢 PF_ETHUSD" in sent[1]["text"]
+    markup = json.loads(sent[1]["reply_markup"])\n    labels = [b["text"] for row in markup["inline_keyboard"] for b in row]\n    assert "🟢 PF_ETHUSD" in labels
