@@ -101,17 +101,33 @@ def _record_cycle_finish(state, error=None):
         }
         monitor = state.get("smc", {}).get("monitor_status", {})
         cycle["smc"] = dict(monitor) if monitor.get("symbol") == symbol else {}
+    started_at = cycle.get("started_at") or 0
+    fatigue_fresh = bool(symbol) and all(
+        cycle["fatigue"].get(direction, {}).get("checked_at", 0) >= started_at
+        for direction in ("bullish", "bearish")
+    )
+    smc_fresh = bool(
+        cycle.get("smc", {}).get("symbol") == symbol
+        and cycle.get("smc", {}).get("timeframe") == cycle.get("timeframe")
+        and cycle.get("smc", {}).get("checked_at", 0) >= started_at
+    )
+    cycle["validation"] = {
+        "fatigue_bullish_fresh": bool(symbol) and cycle["fatigue"].get("bullish", {}).get("checked_at", 0) >= started_at,
+        "fatigue_bearish_fresh": bool(symbol) and cycle["fatigue"].get("bearish", {}).get("checked_at", 0) >= started_at,
+        "smc_fresh": smc_fresh,
+        "same_selection": cycle.get("current_selection") == {
+            "symbol": symbol, "timeframe": cycle.get("timeframe")
+        } if symbol else not cycle.get("current_selection"),
+    }
     if error:
         cycle["status"] = "error"
         cycle["error"] = str(error)[:1000]
     elif not symbol:
         cycle["status"] = "idle_no_selection"
-    elif cycle.get("current_selection") != {
-        "symbol": symbol, "timeframe": cycle.get("timeframe")
-    }:
+    elif not cycle["validation"]["same_selection"]:
         cycle["status"] = "selection_changed_during_cycle"
-    elif cycle.get("smc"):
-        cycle["status"] = "completed"
+    elif fatigue_fresh and smc_fresh:
+        cycle["status"] = "verified"
     else:
         cycle["status"] = "incomplete"
     state["last_cycle"] = cycle
