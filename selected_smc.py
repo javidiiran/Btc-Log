@@ -279,7 +279,7 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
         ]
         lines.extend(_latest_other_status_lines(state, symbol, "fatigue"))
         # Text is deliberately delivered first; the two NEXUS charts follow it.
-        _send_report("\n".join(lines), symbol, attach_button=False)
+        _send_report("\n".join(lines), symbol, attach_button=True)
         with state_lock:
             state.setdefault("fatigue", {})[key] = {
                 "status": status, "candle_time": candle_time,
