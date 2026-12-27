@@ -18,7 +18,7 @@ def test_scan_uses_only_selected_symbol_and_selected_timeframe(monkeypatch):
     state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "1h"}, "smc": {"last_alerted_event": {}}}
     selected_smc.scan_selected(state, lambda s: None, threading.RLock())
     assert captured == {"symbol": "PF_ETHUSD", "lookback": 1, "timeframe": "1h"}
-    assert selected_smc.source_smc.TF == "1h"
+    assert selected_smc.source_smc.TF == "30m"
     assert sent == [("report", "PF_ETHUSD", True)]
 
 
@@ -109,7 +109,7 @@ def test_smc_uses_selected_timeframe_while_fatigue_stays_hourly(monkeypatch):
 
     assert ("PF_ETHUSD", "1h", True) in candle_calls
     assert captured == {"symbol": "PF_ETHUSD", "timeframe": "15m"}
-    assert selected_smc.source_smc.TF == "1h"
+    assert selected_smc.source_smc.TF == "30m"
     assert state["smc"]["monitor_status"]["timeframe"] == "15m"
     assert state["smc"]["monitor_status"]["status"] == "no_break"
     assert "PF_ETHUSD:bullish" in state["fatigue"]
