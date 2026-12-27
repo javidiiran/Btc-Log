@@ -134,3 +134,51 @@ def test_reports_append_latest_status_of_the_other_engine():
     assert "آخرین وضعیت موتور مستقل دیگر" in fatigue_lines
     assert "15m" in fatigue_lines
     assert "شکست جدیدی نبود" in fatigue_lines
+
+
+
+def test_latest_status_uses_selected_smc_timeframe_and_saved_latest_break():
+    state = {
+        "selection": {"symbol": "PF_ETHUSD", "timeframe": "15m"},
+        "smc": {
+            "monitor_status": {"symbol": "PF_ETHUSD", "timeframe": "15m",
+                               "status": "no_break", "checked_at": 1_700_000_100_000},
+            "latest_event": {
+                "PF_ETHUSD:15m": {"symbol": "PF_ETHUSD", "direction": "SELL",
+                                  "timeframe": "15m", "candle_time": 1_700_000_000_000,
+                                  "kind": "swing", "event_id": "evt-15m"},
+                "PF_ETHUSD:1h": {"symbol": "PF_ETHUSD", "direction": "BUY",
+                                 "timeframe": "1h", "candle_time": 1_700_000_200_000,
+                                 "kind": "internal", "event_id": "evt-1h"},
+            },
+        },
+        "fatigue": {
+            "PF_ETHUSD:bullish": {"status": "caution", "score": 35, "timeframe": "1h",
+                                  "candle_time": 1_700_000_000_000, "checked_at": 1_700_000_100_000},
+            "PF_ETHUSD:bearish": {"status": "healthy", "score": 0, "timeframe": "1h",
+                                  "candle_time": 1_700_000_000_000, "checked_at": 1_700_000_100_000},
+        },
+        "last_cycle": {"symbol": "PF_ETHUSD", "timeframe": "15m",
+                       "completed_at": 1_700_000_100_000, "status": "verified"},
+    }
+    report = selected_smc.build_latest_status_report(state)
+    assert "تایم‌فریم SMC تنظیم‌شده: 15m" in report
+    assert "جهت آخرین شکست: SELL" in report
+    assert "evt-15m" in report
+    assert "evt-1h" not in report
+    assert "خستگی صعودی BUY: caution" in report
+    assert "خستگی نزولی SELL: healthy" in report
+
+
+def test_latest_smc_break_is_saved_even_when_duplicate_alert_is_suppressed(monkeypatch):
+    event = {"symbol": "PF_ETHUSD", "direction": "BUY", "kind": "swing",
+             "low": 10.0, "high": 11.0, "close": 11.5,
+             "candle_time": 1_700_000_000_000, "event_id": "event-1"}
+    monkeypatch.setattr(selected_smc.source_smc, "_scan_symbol", lambda *a, **k: event)
+    monkeypatch.setattr(selected_smc, "_run_hourly_fatigue_report", lambda *args: {})
+    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "1h"},
+             "smc": {"last_alerted_event": {"PF_ETHUSD:1h": "PF_ETHUSD:1h:event-1"}}}
+    selected_smc.scan_selected(state, lambda current: None, threading.RLock())
+    saved = state["smc"]["latest_event"]["PF_ETHUSD:1h"]
+    assert saved["event_id"] == "event-1"
+    assert saved["timeframe"] == "1h"
