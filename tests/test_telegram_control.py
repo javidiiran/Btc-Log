@@ -87,7 +87,7 @@ def test_startup_prompt_shows_choose_and_latest_status_without_selection(monkeyp
     control.send_startup_prompt({"selection": {}})
     markup = json.loads(sent[0]["reply_markup"])
     callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
-    assert callbacks == ["choose_coin:0", "latest_status"]
+    assert callbacks == ["choose_coin:0", "remove_selected", "latest_status"]
 
 
 def test_selection_menu_always_shows_remove_control_without_active_coin():
