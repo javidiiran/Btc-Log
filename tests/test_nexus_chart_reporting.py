@@ -113,7 +113,7 @@ def test_selection_report_contains_six_timeframe_rating_and_macd(monkeypatch):
 def test_hourly_fatigue_reports_both_directions_for_selected_symbol(monkeypatch):
     import threading
 
-    candles = [{"time": 1_800_000, "close": 101.0}]
+    candles = [{"time": 1_700_000_000_000, "close": 101.0}]
     monkeypatch.setattr(selected_smc, "get_candles",
                         lambda symbol, timeframe, **kwargs: candles)
     monkeypatch.setattr(
