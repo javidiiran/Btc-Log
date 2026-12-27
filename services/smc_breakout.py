@@ -38,8 +38,8 @@ from indicators.technical_ratings import calculate_technical_ratings
 
 LOG = logging.getLogger("scanner1.smc")
 
-TF = "1h"
-INTERVAL_MS = 3_600_000
+TF = "30m"
+INTERVAL_MS = 1800000
 CANDLE_LIMIT = 5000
 MIN_CANDLES = 220
 SMC_OB_ATR_LENGTH = 200
@@ -377,7 +377,7 @@ def first_post_creation_breakout(
     return None
 
 
-def _fetch_closed_1h_candles(symbol: str) -> list[Candle]:
+def _fetch_closed_smc_candles(symbol: str) -> list[Candle]:
     """
     Fetch full SMC history, but verify the live edge independently.
 
@@ -422,11 +422,11 @@ def _fetch_closed_1h_candles(symbol: str) -> list[Candle]:
 
             if len(history) < MIN_CANDLES:
                 raise RuntimeError(
-                    f"{symbol}: insufficient closed 1h history ({len(history)})"
+                    f"{symbol}: insufficient closed 30m history ({len(history)})"
                 )
             if len(recent) < MIN_CANDLES:
                 raise RuntimeError(
-                    f"{symbol}: insufficient recent closed 1h candles ({len(recent)})"
+                    f"{symbol}: insufficient recent closed 30m candles ({len(recent)})"
                 )
 
             now_ms = int(time.time() * 1000)
@@ -436,7 +436,7 @@ def _fetch_closed_1h_candles(symbol: str) -> list[Candle]:
             )
             recent_latest = max(candle.time for candle in recent)
             delay_ms = expected_latest - recent_latest
-            # Up to three complete 1h candles of lag are acceptable.
+            # Up to three complete 30m candles of lag are acceptable.
             # Any amount beyond three candles (even a partial fourth candle) is rejected.
             delay_candles = (
                 0 if delay_ms <= 0
@@ -445,12 +445,12 @@ def _fetch_closed_1h_candles(symbol: str) -> list[Candle]:
 
             if delay_ms < 0:
                 raise RuntimeError(
-                    f"{symbol}: future-dated 1h candle "
+                    f"{symbol}: future-dated 30m candle "
                     f"(latest={recent_latest}, expected={expected_latest})"
                 )
             if delay_candles > 3:
                 raise RuntimeError(
-                    f"{symbol}: delayed recent 1h candles "
+                    f"{symbol}: delayed recent 30m candles "
                     f"(latest={recent_latest}, expected={expected_latest}, "
                     f"delay_min={delay_ms / 60000:.1f}, "
                     f"delay_candles={delay_candles}; maximum_allowed=3)"
@@ -465,7 +465,7 @@ def _fetch_closed_1h_candles(symbol: str) -> list[Candle]:
 
             if len(candles) < MIN_CANDLES:
                 raise RuntimeError(
-                    f"{symbol}: insufficient merged closed 1h candles ({len(candles)})"
+                    f"{symbol}: insufficient merged closed 30m candles ({len(candles)})"
                 )
 
             # Older Kraken history can contain missing intervals even when
@@ -479,7 +479,7 @@ def _fetch_closed_1h_candles(symbol: str) -> list[Candle]:
                 current = candles[index]
                 if current.time <= previous.time:
                     raise RuntimeError(
-                        f"{symbol}: non-increasing 1h candle timestamps"
+                        f"{symbol}: non-increasing 30m candle timestamps"
                     )
                 if current.time - previous.time != INTERVAL_MS:
                     gap_positions.append(index)
@@ -489,7 +489,7 @@ def _fetch_closed_1h_candles(symbol: str) -> list[Candle]:
                 discarded = last_gap
                 candles = candles[last_gap:]
                 LOG.warning(
-                    "%s: ignored %d older 1h candles before historical gap; "
+                    "%s: ignored %d older 30m candles before historical gap; "
                     "using newest contiguous segment (%d candles)",
                     symbol,
                     discarded,
@@ -498,12 +498,12 @@ def _fetch_closed_1h_candles(symbol: str) -> list[Candle]:
 
             if len(candles) < MIN_CANDLES:
                 raise RuntimeError(
-                    f"{symbol}: newest contiguous 1h segment is too short "
+                    f"{symbol}: newest contiguous 30m segment is too short "
                     f"after candle gap ({len(candles)}; need {MIN_CANDLES})"
                 )
 
             LOG.info(
-                "%s: SMC 1h data verified; latest_closed=%s; "
+                "%s: SMC 30m data verified; latest_closed=%s; "
                 "large_history_latest=%s; recent_window_latest=%s; "
                 "contiguous_candles=%d",
                 symbol,
@@ -527,7 +527,7 @@ def _fetch_closed_1h_candles(symbol: str) -> list[Candle]:
 
     raise RuntimeError(
         str(last_error) if last_error else
-        f"{symbol}: closed 1h candle fetch failed"
+        f"{symbol}: closed 30m candle fetch failed"
     )
 
 
@@ -538,7 +538,7 @@ def _create_smc_50_candle_chart(
     direction: str,
     impulse_candles: Optional[list[dict]] = None,
 ) -> str:
-    """Render 50 closed 1h candles with SMC boxes and aligned indicator panels."""
+    """Render 50 closed 30m candles with SMC boxes and aligned indicator panels."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -549,9 +549,9 @@ def _create_smc_50_candle_chart(
     start = max(0, len(candles) - visible_count)
     visible = candles[start:]
     if len(visible) < visible_count:
-        raise ValueError(f"{symbol}: fewer than 50 closed 1h candles for SMC chart")
+        raise ValueError(f"{symbol}: fewer than 50 closed 30m candles for SMC chart")
 
-    # Use the same 1h price history for the lower indicator panels.
+    # Use the same 30m price history for the lower indicator panels.
     indicator_source = impulse_candles or [
         {
             "high": item.high,
@@ -562,7 +562,7 @@ def _create_smc_50_candle_chart(
         for item in candles
     ]
     if len(indicator_source) < visible_count:
-        raise ValueError(f"{symbol}: fewer than 50 closed 1h candles for indicator panels")
+        raise ValueError(f"{symbol}: fewer than 50 closed 30m candles for indicator panels")
 
     highs = [float(item["high"]) for item in indicator_source]
     lows = [float(item["low"]) for item in indicator_source]
@@ -579,7 +579,7 @@ def _create_smc_50_candle_chart(
     visible_signal = signal_line[indicator_start:]
     visible_histogram = histogram[indicator_start:]
     if len(visible_md) != visible_count:
-        raise ValueError(f"{symbol}: 1h Impulse MACD does not align to 50 candles")
+        raise ValueError(f"{symbol}: 30m Impulse MACD does not align to 50 candles")
 
     # RSI(14), calculated on the full closed-candle history before cropping.
     changes = np.diff(np.asarray(closes, dtype=float), prepend=np.nan)
@@ -685,7 +685,7 @@ def _create_smc_50_candle_chart(
         ax.set_xticks(tick_positions)
         ax.set_xticklabels(tick_labels, rotation=35, ha="right")
         ax.set_title(
-            f"{symbol} | Price + SMC Order Blocks | 1h | "
+            f"{symbol} | Price + SMC Order Blocks | 30m | "
             f"Last 50 closed candles | {direction}"
         )
         ax.set_ylabel("Price")
@@ -702,7 +702,7 @@ def _create_smc_50_candle_chart(
         impulse_ax.plot(x_values, visible_md, linewidth=1.5, label="Impulse MD")
         impulse_ax.plot(x_values, visible_signal, linewidth=1.3, label="Impulse Signal")
         impulse_ax.axhline(0, linewidth=0.8, alpha=0.6)
-        impulse_ax.set_title("Impulse MACD (LazyBear) | 1h")
+        impulse_ax.set_title("Impulse MACD (LazyBear) | 30m")
         impulse_ax.grid(True, alpha=0.22)
         impulse_ax.legend(loc="upper left", fontsize=8, ncol=3)
 
@@ -712,7 +712,7 @@ def _create_smc_50_candle_chart(
         rsi_ax.axhline(50, linestyle=":", linewidth=0.8, alpha=0.6)
         rsi_ax.axhline(30, linestyle="--", linewidth=0.8, alpha=0.7)
         rsi_ax.set_ylim(0, 100)
-        rsi_ax.set_title("RSI 14 | 1h")
+        rsi_ax.set_title("RSI 14 | 30m")
         rsi_ax.grid(True, alpha=0.22)
         rsi_ax.legend(loc="upper left", fontsize=8)
 
@@ -721,13 +721,13 @@ def _create_smc_50_candle_chart(
             for candle in visible
         ]
         volume_ax.bar(x_values, volumes, color=volume_colors, width=0.68, alpha=0.65)
-        volume_ax.set_title("Volume | 1h")
+        volume_ax.set_title("Volume | 30m")
         volume_ax.set_ylabel("Volume")
         volume_ax.grid(True, alpha=0.22)
         volume_ax.set_xlabel("UTC time")
 
         fig.tight_layout()
-        descriptor, path = tempfile.mkstemp(prefix="scanner1_smc_50c_1h_", suffix=".png")
+        descriptor, path = tempfile.mkstemp(prefix="scanner1_smc_50c_30m_", suffix=".png")
         os.close(descriptor)
         fig.savefig(path, format="png", bbox_inches="tight")
         return path
@@ -740,7 +740,7 @@ def create_report_chart(
 ) -> str:
     """
     Build the common report chart for any symbol:
-    latest 50 closed 1h price candles with valid SMC boxes and
+    latest 50 closed 30m price candles with valid SMC boxes and
     aligned Impulse MACD, RSI, and volume panels.
     """
     # Report images need enough recent history to calculate the SMC
@@ -769,7 +769,7 @@ def create_report_chart(
     # yield fewer/no boxes, but must not suppress the price chart itself.
     if len(candles) < 50:
         raise RuntimeError(
-            f"{symbol}: fewer than 50 closed 1h candles for report chart "
+            f"{symbol}: fewer than 50 closed 30m candles for report chart "
             f"({len(candles)})"
         )
 
@@ -778,18 +778,18 @@ def create_report_chart(
     boxes = build_all_smc_boxes(candles)
 
     # Indicator panels are visual-only. Their data/API failure must never
-    # prevent the primary 1h price + SMC chart from being delivered.
+    # prevent the primary 30m price + SMC chart from being delivered.
     impulse_candles = None
     try:
         impulse_candles = get_candles(
             symbol=symbol,
-            timeframe="1h",
+            timeframe=TF,
             limit=300,
             closed_only=True,
         )
     except Exception:
         LOG.exception(
-            "%s: could not fetch visual-only 1h Impulse MACD candles; "
+            "%s: could not fetch visual-only 30m Impulse MACD candles; "
             "creating the price/SMC chart without that panel",
             symbol,
         )
@@ -809,10 +809,10 @@ def _scan_symbol(
 ) -> Optional[dict]:
     """
     BTC uses the default one-candle window. Other symbols are checked across
-    their latest three closed 1h candles after BTC authorizes the report.
+    their latest three closed 30m candles after BTC authorizes the report.
     Only events matching required_direction qualify when it is supplied.
     """
-    candles = _fetch_closed_1h_candles(symbol)
+    candles = _fetch_closed_smc_candles(symbol)
     boxes = build_all_smc_boxes(candles)
     if not boxes:
         return None
@@ -899,13 +899,28 @@ def _build_alert_message(
 ) -> str:
     is_buy = btc_event["direction"] == "BUY"
     marker = "🟢" if is_buy else "🔴"
+    box_color = "آبی / صعودی" if is_buy else "قرمز / نزولی"
+    box_kind = (
+        "Internal Order Block"
+        if btc_event["kind"] == "internal"
+        else "Swing Order Block"
+    )
 
     lines = [
-        "📦 SCANNER 1 | گزارش شکست SMC ارزها",
-        "فقط کندل‌های بسته‌شده یک‌ساعته",
-        f"جهت مجاز بازار بر اساس BTC: {marker} {btc_event['direction']}",
+        f"📦 SCANNER 1 | SMC ORDER-BLOCK BREAKOUT | {TF}",
+        f"موتور مستقل SMC: {TF}",
+        f"فقط کندل‌های بسته‌شده {TF}",
+        f"محرک گزارش: شکست معتبر BTC روی آخرین کندل بسته‌شده {TF}",
         "",
-        f"📋 ارزهای دارای شکست SMC هم‌جهت در سه کندل بسته‌شده اخیر ({len(altcoin_events)} نماد)",
+        f"{marker} {btc_event['direction']} | {btc_event['symbol']} (BTC)",
+        f"نوع باکس: {box_kind} | رنگ: {box_color}",
+        f"محدوده باکس: {btc_event['low']:.10g} تا {btc_event['high']:.10g}",
+        f"قیمت بسته‌شدن کندل شکست: {btc_event['close']:.10g}",
+        f"زمان تشکیل باکس: {_format_utc(btc_event['creation_time'])}",
+        f"زمان کندل شکست: {_format_utc(btc_event['candle_time'])}",
+        f"ریت تکنیکال: {_format_smc_rating_circles((ratings_by_symbol or {}).get(btc_event['symbol']))}",
+        "",
+        f"📋 ارزهای دارای شکست SMC هم‌جهت با BTC در سه کندل بسته‌شده اخیر ({len(altcoin_events)} نماد)",
         (
             "مرتب‌سازی: بیشترین رشد روزانه به کمترین"
             if is_buy
@@ -932,7 +947,7 @@ def _build_alert_message(
     lines.extend([
         "",
         "فهرست شامل تمام نمادهای واجد شرایط است؛ تعداد محدودیتی ندارد.",
-        "گزارش شکست، مشخصات و نمودار BTC ارسال نمی‌شود.",
+        "فقط BTC مجوز ارسال گزارش و شروع کول‌داون ۶۰ دقیقه‌ای را دارد.",
     ])
     return "\n".join(lines).strip()
 
@@ -1085,12 +1100,12 @@ def _run_btc_smc_breakout_engine(
     state_lock,
 ) -> bool:
     """
-    BTC is checked internally for direction authorization, but its breakout
-    is never reported. Once triggered, every other tradeable perpetual is
-    checked for a first post-creation breakout in any of its latest three
-    closed 1h candles. Only same-direction altcoins enter the sorted report.
-    The first five listed altcoins receive charts. BTC retains a 60-minute
-    internal cooldown.
+    BTC is the sole SMC alert trigger and must break on the latest closed 30m
+    candle. Once triggered, every other tradeable perpetual is checked for a
+    first post-creation breakout in any of its latest three closed 30m candles.
+    Only events matching BTC direction enter the unbounded daily-change-sorted
+    list. BTC plus the first five listed altcoins receive charts.
+    The 60-minute cooldown belongs to BTC only.
     """
     now_ms = int(time.time() * 1000)
     smc_state = state.setdefault("smc", {})
@@ -1138,7 +1153,7 @@ def _run_btc_smc_breakout_engine(
         len(altcoin_symbols),
     )
 
-    events = []
+    events = [btc_event]
     failures = 0
 
     if altcoin_symbols:
@@ -1162,7 +1177,7 @@ def _run_btc_smc_breakout_engine(
                     event = future.result()
                     if event:
                         # Only same-direction breakouts in the latest three
-                        # closed candles are eligible for the altcoin report.
+                        # closed candles enrich the BTC-authorized report.
                         events.append(event)
                 except Exception as exc:
                     failures += 1
@@ -1172,13 +1187,13 @@ def _run_btc_smc_breakout_engine(
                         exc,
                     )
 
-    altcoin_events = events
-    _attach_market_changes(altcoin_events)
+    altcoin_events = events[1:]
+    _attach_market_changes(events)
 
     _sort_breakout_events(altcoin_events, btc_event["direction"])
 
     LOG.info(
-        "SMC post-BTC scan completed: BTC direction confirmed; "
+        "SMC post-BTC scan completed: BTC trigger confirmed; "
         "%d/%d altcoins checked; %d errors; %d same-direction breakouts "
         "within the latest three closed candles",
         len(altcoin_symbols) - failures,
@@ -1187,16 +1202,16 @@ def _run_btc_smc_breakout_engine(
         len(altcoin_events),
     )
 
-    # BTC is only an internal direction filter; never create or send its chart.
-    # Only the first five qualifying altcoins receive charts.
-    chart_events = altcoin_events[:5]
+    # BTC always receives a chart. Only the first five altcoins in the
+    # daily-change-sorted list receive charts; the text list is unbounded.
+    chart_events = [btc_event, *altcoin_events[:5]]
     for event in chart_events:
         chart_candles = event.pop("_chart_candles", [])
         chart_boxes = event.pop("_chart_boxes", [])
         try:
             impulse_candles = get_candles(
                 symbol=event["symbol"],
-                timeframe="1h",
+                timeframe=TF,
                 limit=300,
                 closed_only=True,
             )
@@ -1216,7 +1231,7 @@ def _run_btc_smc_breakout_engine(
 
     # Keep Technical Ratings beside each matching symbol in the one SMC report.
     # Ratings are informational only and never gate or change breakout selection.
-    ratings_symbols = [event["symbol"] for event in altcoin_events]
+    ratings_symbols = [btc_event["symbol"], *[event["symbol"] for event in altcoin_events]]
     ratings_by_symbol = {}
     try:
         ratings_by_symbol = _build_smc_technical_ratings(ratings_symbols)
@@ -1235,7 +1250,7 @@ def _run_btc_smc_breakout_engine(
             "caption": (
                 f"{'🟢' if event['direction'] == 'BUY' else '🔴'} "
                 f"{event['direction']} | {event['symbol']} | "
-                "SMC OB | 1h | 50 candles | Impulse MACD + RSI + Volume"
+                "SMC OB | 30m | 50 candles | Impulse MACD + RSI + Volume"
             ),
         }
         for event in chart_events
@@ -1243,24 +1258,8 @@ def _run_btc_smc_breakout_engine(
     ]
 
     try:
-        # A BTC breakout alone must never generate a Telegram report.
-        # If no altcoin qualifies, consume the BTC event and stop silently.
-        if not altcoin_events:
-            delivered_at = int(time.time() * 1000)
-            with state_lock:
-                smc_state = state.setdefault("smc", {})
-                cooldowns = smc_state.setdefault("cooldown_until", {})
-                last_alerted = smc_state.setdefault("last_alerted_event", {})
-                cooldowns[BTC_SYMBOL] = delivered_at + SMC_ALERT_COOLDOWN_MS
-                last_alerted[BTC_SYMBOL] = btc_event["event_id"]
-                smc_state["last_reported_direction"] = btc_event["direction"]
-                save_state(state)
-            LOG.info(
-                "BTC 1h breakout suppressed; no same-direction altcoin breakout "
-                "to report. No Telegram message or BTC chart sent."
-            )
-            return False
-
+        # The BTC event alone guarantees this report is sent, even when no
+        # altcoin has a simultaneous breakout or an altcoin scan fails.
         send_message(message)
         if image_items:
             send_ordered_images(image_items)
@@ -1276,8 +1275,7 @@ def _run_btc_smc_breakout_engine(
                         path,
                     )
 
-    # BTC owns only the internal trigger state and 60-minute cooldown; its
-    # breakout details and chart are never included in Telegram output.
+    # Only BTC owns the SMC trigger state and 60-minute cooldown.
     delivered_at = int(time.time() * 1000)
     with state_lock:
         smc_state = state.setdefault("smc", {})
