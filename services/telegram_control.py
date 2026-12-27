@@ -21,6 +21,14 @@ def _selection_markup(page=0):
     return {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": f"choose_coin:{page}"}]]}
 
 
+def _remove_markup(symbol, include_choose=True):
+    rows = []
+    if include_choose:
+        rows.append([{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}])
+    rows.append([{"text": "🗑 حذف ارز از چرخه اسکن", "callback_data": f"remove_coin:{symbol}"}])
+    return {"inline_keyboard": rows}
+
+
 def _send_selection_button():
     # Used only before the first SMC report (or on /start); never as a persistent menu.
     return _post("sendMessage", data={
@@ -136,6 +144,23 @@ def poll_once(offset, state, save_state):
                 state["selection"] = {}
                 save_state(state)
                 _show_timeframes(symbol, chat_id, message_id)
+            elif data.startswith("remove_coin:"):
+                symbol = data.split(":", 1)[1].upper()
+                current = state.get("selection") or {}
+                current_symbol = str(current.get("symbol", "")).upper()
+                if current_symbol != symbol:
+                    _edit_control(chat_id, message_id,
+                                  f"این دکمه مربوط به {symbol} است، اما این ارز دیگر انتخاب فعال نیست.",
+                                  _selection_markup())
+                    continue
+                state["selection"] = {}
+                if str(state.get("selection_pending_symbol", "")).upper() == symbol:
+                    state.pop("selection_pending_symbol", None)
+                save_state(state)
+                _edit_control(chat_id, message_id,
+                              f"🗑 {symbol} از چرخه اسکن و گزارش حذف شد. پایش متوقف است.",
+                              _selection_markup())
+                LOG.info("Selected symbol removed from monitoring: %s", symbol)
             elif data.startswith("tf:"):
                 _, symbol, timeframe = data.split(":", 2)
                 symbol = symbol.upper()
