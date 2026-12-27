@@ -51,6 +51,16 @@ def test_hourly_fatigue_report_is_sent_once_per_status_and_uses_closed_1h(monkey
                         lambda symbol, timeframe, limit, closed_only: calls.append((symbol, timeframe, closed_only)) or rows)
     monkeypatch.setattr(selected_smc, "_send_report",
                         lambda report, symbol, attach_button=False: calls.append((report, symbol)))
+    # Make the transition deterministic: first healthy observations are intentionally silent,
+    # while an initial caution state must be reported exactly once.
+    monkeypatch.setattr(selected_smc, "evaluate_hourly_fatigue",
+                        lambda candles, direction: {
+                            "status": "caution" if direction == "bullish" else "healthy",
+                            "score": 35 if direction == "bullish" else 0,
+                            "evidence_group_count": 1, "reversal_confirmed": False,
+                            "rsi14": 65.0 if direction == "bullish" else 50.0,
+                            "reason": "test_transition" if direction == "bullish" else None,
+                        })
     state = {"fatigue": {}}
     lock = threading.RLock()
     selected_smc._run_hourly_fatigue_report(state, lambda s: None, lock, "PF_ETHUSD")
