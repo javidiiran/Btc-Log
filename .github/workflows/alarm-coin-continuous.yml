@@ -6,6 +6,8 @@ on:
     paths-ignore:
       - state.json
   workflow_dispatch:
+  schedule:
+    - cron: '0 */5 * * *'
 
 permissions:
   contents: write
@@ -62,15 +64,3 @@ jobs:
             git commit -m "Persist selected SMC monitor state [skip ci]"
             git push
           fi
-      - name: Queue next continuous runtime
-        if: \${{ success() && !cancelled() }}
-        run: |
-          for attempt in 1 2 3; do
-            if gh workflow run alarm-coin-continuous.yml --ref main; then
-              echo "Next runtime queued"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "Unable to queue next runtime" >&2
-          exit 1
