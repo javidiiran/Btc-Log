@@ -142,8 +142,12 @@ def poll_once(offset, state, save_state):
             LOG.exception("Could not acknowledge Telegram callback")
         try:
             if data == "latest_status":
+                from copy import deepcopy
+                from threading import Thread
                 from selected_smc import send_latest_status_report
-                send_latest_status_report(state)
+                snapshot = deepcopy(state)
+                Thread(target=send_latest_status_report, args=(snapshot,),
+                       name="telegram-latest-status", daemon=True).start()
             elif data.startswith("choose_coin:"):
                 _show_coins(int(data.split(":", 1)[1]), chat_id, message_id)
             elif data.startswith("coin:"):
@@ -199,8 +203,10 @@ def poll_once(offset, state, save_state):
                     f"✅ انتخاب ثبت شد: {symbol} | SMC: {timeframe}\nخستگی مستقل: 1h\nهر گزارش، آخرین وضعیت موتور دیگر را نیز پیوست می‌کند.",
                     {"inline_keyboard": []},
                 )
+                from threading import Thread
                 from selected_smc import send_selection_report
-                send_selection_report(symbol, timeframe)
+                Thread(target=send_selection_report, args=(symbol, timeframe),
+                       name="telegram-selection-report", daemon=True).start()
                 LOG.info("Selection changed from %s to %s", previous, state["selection"])
         except Exception:
             LOG.exception("Telegram selection callback failed")
