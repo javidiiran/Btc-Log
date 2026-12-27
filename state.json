@@ -5,13 +5,28 @@
     "timeframe": "30m"
   },
   "smc": {
-    "last_alerted_event": {},
-    "last_alerted_at": {},
+    "last_alerted_event": {
+      "PF_XAUTUSD:30m": "PF_XAUTUSD:30m:internal:1:1798378200000:1798385400000:1798387200000"
+    },
+    "last_alerted_at": {
+      "PF_XAUTUSD:30m": 1798389019965
+    },
     "monitor_status": {
       "symbol": "PF_XAUTUSD",
       "timeframe": "30m",
-      "status": "no_break",
-      "checked_at": 1798388894948
+      "status": "break_detected",
+      "checked_at": 1798389202016
+    },
+    "latest_event": {
+      "PF_XAUTUSD:30m": {
+        "direction": "BUY",
+        "timeframe": "30m",
+        "candle_time": 1798387200000,
+        "kind": "internal",
+        "event_id": "internal:1:1798378200000:1798385400000:1798387200000",
+        "symbol": "PF_XAUTUSD",
+        "stored_at": 1798389202016
+      }
     }
   },
   "fatigue": {
@@ -52,7 +67,7 @@
       "candle_time": 1798383600000,
       "score": 0,
       "reported_at": null,
-      "checked_at": 1798388894479,
+      "checked_at": 1798389201619,
       "timeframe": "1h"
     },
     "PF_XAUTUSD:bearish": {
@@ -60,14 +75,14 @@
       "candle_time": 1798383600000,
       "score": 57,
       "reported_at": 1798387255613,
-      "checked_at": 1798388894481,
+      "checked_at": 1798389201621,
       "timeframe": "1h"
     }
   },
   "last_cycle": {
     "status": "verified",
-    "started_at": 1798388894268,
-    "completed_at": 1798388894948,
+    "started_at": 1798389201423,
+    "completed_at": 1798389202016,
     "symbol": "PF_XAUTUSD",
     "timeframe": "30m",
     "workflow_run_id": "52132662530",
@@ -78,7 +93,7 @@
         "candle_time": 1798383600000,
         "score": 0,
         "reported_at": null,
-        "checked_at": 1798388894479,
+        "checked_at": 1798389201619,
         "timeframe": "1h"
       },
       "bearish": {
@@ -86,22 +101,30 @@
         "candle_time": 1798383600000,
         "score": 57,
         "reported_at": 1798387255613,
-        "checked_at": 1798388894481,
+        "checked_at": 1798389201621,
         "timeframe": "1h"
       }
     },
     "smc": {
       "symbol": "PF_XAUTUSD",
       "timeframe": "30m",
-      "status": "no_break",
-      "checked_at": 1798388894948
+      "status": "break_detected",
+      "checked_at": 1798389202016
     },
     "error": null,
     "current_selection": {
       "symbol": "PF_XAUTUSD",
       "timeframe": "30m"
     },
-    "latest_event": {},
+    "latest_event": {
+      "direction": "BUY",
+      "timeframe": "30m",
+      "candle_time": 1798387200000,
+      "kind": "internal",
+      "event_id": "internal:1:1798378200000:1798385400000:1798387200000",
+      "symbol": "PF_XAUTUSD",
+      "stored_at": 1798389202016
+    },
     "validation": {
       "fatigue_bullish_fresh": true,
       "fatigue_bearish_fresh": true,
