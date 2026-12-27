@@ -72,3 +72,65 @@ def test_hourly_fatigue_report_is_sent_once_per_status_and_uses_closed_1h(monkey
     assert second_count == first_count
     assert "PF_ETHUSD:bullish" in state["fatigue"]
     assert "PF_ETHUSD:bearish" in state["fatigue"]
+
+
+
+def test_smc_uses_selected_timeframe_while_fatigue_stays_hourly(monkeypatch):
+    candle_rows = [
+        {"time": 1_700_000_000_000 + i * 3_600_000, "open": 100.0,
+         "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1000.0}
+        for i in range(80)
+    ]
+    candle_calls = []
+    monkeypatch.setattr(
+        selected_smc, "get_candles",
+        lambda symbol, timeframe, limit, closed_only:
+            candle_calls.append((symbol, timeframe, closed_only)) or candle_rows,
+    )
+    monkeypatch.setattr(
+        selected_smc, "evaluate_hourly_fatigue",
+        lambda candles, direction: {
+            "status": "healthy", "score": 0, "evidence_group_count": 0,
+            "reversal_confirmed": False, "rsi14": 50.0, "reason": None,
+        },
+    )
+    captured = {}
+    monkeypatch.setattr(
+        selected_smc.source_smc, "_scan_symbol",
+        lambda symbol, lookback=1:
+            captured.update(symbol=symbol, timeframe=selected_smc.source_smc.TF) or None,
+    )
+    state = {
+        "selection": {"symbol": "PF_ETHUSD", "timeframe": "15m"},
+        "smc": {"last_alerted_event": {}, "last_alerted_at": {}},
+        "fatigue": {},
+    }
+    selected_smc.scan_selected(state, lambda current: None, threading.RLock())
+
+    assert ("PF_ETHUSD", "1h", True) in candle_calls
+    assert captured == {"symbol": "PF_ETHUSD", "timeframe": "15m"}
+    assert selected_smc.source_smc.TF == "1h"
+    assert state["smc"]["monitor_status"]["timeframe"] == "15m"
+    assert state["smc"]["monitor_status"]["status"] == "no_break"
+    assert "PF_ETHUSD:bullish" in state["fatigue"]
+    assert "PF_ETHUSD:bearish" in state["fatigue"]
+
+
+def test_reports_append_latest_status_of_the_other_engine():
+    state = {
+        "fatigue": {
+            "PF_ETHUSD:bullish": {"status": "caution", "score": 42, "candle_time": 1_700_000_000_000, "checked_at": 1_700_000_000_000},
+            "PF_ETHUSD:bearish": {"status": "healthy", "score": 0, "candle_time": 1_700_000_000_000, "checked_at": 1_700_000_000_000},
+        },
+        "smc": {
+            "monitor_status": {"symbol": "PF_ETHUSD", "timeframe": "15m", "status": "no_break", "checked_at": 1_700_000_000_000},
+            "latest_event": {"PF_ETHUSD": {"direction": "BUY", "timeframe": "15m", "candle_time": 1_700_000_000_000, "kind": "swing"}},
+        },
+    }
+    smc_lines = "\\n".join(selected_smc._latest_other_status_lines(state, "PF_ETHUSD", "smc"))
+    fatigue_lines = "\\n".join(selected_smc._latest_other_status_lines(state, "PF_ETHUSD", "fatigue"))
+    assert "خستگی صعودی BUY: caution" in smc_lines
+    assert "خستگی نزولی SELL: healthy" in smc_lines
+    assert "آخرین وضعیت موتور مستقل دیگر" in fatigue_lines
+    assert "15m" in fatigue_lines
+    assert "شکست جدیدی نبود" in fatigue_lines
