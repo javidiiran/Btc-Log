@@ -21,10 +21,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          running=$(gh run list --repo ${{ github.repository }} --workflow alarm-coin-continuous.yml --status in_progress --limit 1 --json databaseId --jq 'length')
-          queued=$(gh run list --repo ${{ github.repository }} --workflow alarm-coin-continuous.yml --status queued --limit 1 --json databaseId --jq 'length')
-          pending=$(gh run list --repo ${{ github.repository }} --workflow alarm-coin-continuous.yml --status pending --limit 1 --json databaseId --jq 'length')
-          if [ "$running" = "0" ] && [ "$queued" = "0" ] && [ "$pending" = "0" ]; then
+          active=$(gh run list --repo ${{ github.repository }} --workflow alarm-coin-continuous.yml --limit 30 --json status --jq '[.[] | select(.status == "in_progress" or .status == "queued" or .status == "pending")] | length')
+          if [ "$active" = "0" ]; then
             echo "No active Alarm Coin runtime; dispatching recovery run."
             gh workflow run alarm-coin-continuous.yml --repo ${{ github.repository }} --ref main
           else
