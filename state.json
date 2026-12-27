@@ -1,6 +1,9 @@
 {
   "version": 1,
-  "selection": {},
+  "selection": {
+    "symbol": "PF_XAUTUSD",
+    "timeframe": "30m"
+  },
   "smc": {
     "last_alerted_event": {},
     "last_alerted_at": {},
@@ -89,6 +92,5 @@
       "smc_fresh": true,
       "same_selection": true
     }
-  },
-  "selection_pending_symbol": "PF_XAUTUSD"
+  }
 }
