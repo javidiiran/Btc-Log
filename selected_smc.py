@@ -47,7 +47,7 @@ def _selection_matches(state, symbol, timeframe=None):
     """
     selection = state.get("selection") or {}
     if not selection:
-        return True
+        return False
     matches_symbol = str(selection.get("symbol", "")).upper() == str(symbol).upper()
     return matches_symbol and (timeframe is None or selection.get("timeframe") == timeframe)
 
@@ -109,7 +109,10 @@ def _send_report(text, symbol, attach_button=True):
     The image pair is always the selected asset chart followed by the BTC
     chart. Both SMC-breakout and hourly-fatigue reports use this same path.
     """
-    markup = {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}]]} if attach_button else None
+    markup = {"inline_keyboard": []}
+    if attach_button:
+        markup["inline_keyboard"].append([{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}])
+    markup["inline_keyboard"].append([{"text": "🗑 حذف ارز از چرخه اسکن", "callback_data": f"remove_coin:{symbol}"}])
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": text}
     if markup:
         payload["reply_markup"] = json.dumps(markup, ensure_ascii=False)
