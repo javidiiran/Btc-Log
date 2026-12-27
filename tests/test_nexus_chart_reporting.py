@@ -66,16 +66,19 @@ def test_report_sends_text_before_both_charts_and_attaches_coin_button(monkeypat
     assert delivered[1] == ("charts", "PF_ETHUSD")
     assert "انتخاب ارز" in delivered[0][1]["reply_markup"]
 
-def test_report_is_not_marked_delivered_when_chart_generation_fails(monkeypatch):
+def test_report_text_is_sent_before_chart_failure(monkeypatch):
     sent = []
     def fail_charts(symbol):
         raise RuntimeError("chart generation failed")
     monkeypatch.setattr(selected_smc, "_send_nexus_charts", fail_charts)
-    monkeypatch.setattr(selected_smc, "_post", lambda *args, **kwargs: sent.append(args) or {"ok": True})
+    monkeypatch.setattr(selected_smc, "_post",
+                        lambda method, data: sent.append((method, data)) or {"ok": True})
     import pytest
     with pytest.raises(RuntimeError, match="chart generation failed"):
         selected_smc._send_report("report body", "PF_ETHUSD", attach_button=True)
-    assert sent == []
+    assert len(sent) == 1
+    assert sent[0][0] == "sendMessage"
+    assert sent[0][1]["text"] == "report body"
 
 
 
