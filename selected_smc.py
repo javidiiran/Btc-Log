@@ -184,60 +184,65 @@ def build_report(event, timeframe, state=None):
 
 
 def build_latest_status_report(state):
-    """Build a manual report exclusively from the most recently stored scan state."""
+    """Build a manual snapshot of the latest selected-timeframe SMC break and 1H fatigue."""
     selection = state.get("selection") or {}
     symbol = str(selection.get("symbol", "")).upper()
     timeframe = selection.get("timeframe")
-    if not symbol or not timeframe:
-        return "⏸️ هیچ ارزی برای پایش انتخاب نشده است."
+    if not symbol or timeframe not in TF_INTERVAL_MS:
+        return "⏸️ هیچ ارز و تایم‌فریم معتبری برای پایش انتخاب نشده است."
 
     lines = [
-        "📋 آخرین وضعیت ثبت‌شده | گزارش دستی",
+        "📋 آخرین وضعیت ذخیره‌شده | گزارش دستی",
         f"ارز: {symbol}",
-        "این گزارش فقط از داده‌های ذخیره‌شده تهیه شده؛ اسکن جدیدی اجرا نشده است.",
+        f"تایم‌فریم SMC تنظیم‌شده: {timeframe}",
+        "این گزارش فقط از آخرین چرخه ذخیره‌شده خوانده شده و اسکن تازه‌ای اجرا نمی‌کند.",
         "",
-        "📦 شکست SMC نیم‌ساعته (30m)",
+        f"📦 آخرین شکست SMC در تایم‌فریم {timeframe}",
     ]
-    monitor = state.get("smc", {}).get("monitor_status", {})
-    if monitor.get("symbol") == symbol and monitor.get("timeframe") == "30m":
-        checked = _format_time(monitor["checked_at"]) if monitor.get("checked_at") else "نامشخص"
-        status = {
-            "no_break": "در آخرین بررسی شکست جدیدی ثبت نشد",
-            "break_detected": "شکست شناسایی شده است",
-        }.get(monitor.get("status"), monitor.get("status", "نامشخص"))
-        lines.extend([f"وضعیت آخرین بررسی: {status}", f"زمان بررسی: {checked}"])
-    else:
-        scanned_tf = monitor.get("timeframe") if monitor.get("symbol") == symbol else None
-        if scanned_tf:
-            lines.append(f"آخرین وضعیت موجود مربوط به {scanned_tf} است؛ هنوز نتیجه‌ای برای SMC نیم‌ساعته ثبت نشده.")
-        else:
-            lines.append("هنوز نتیجه‌ای از اسکن SMC نیم‌ساعته برای این ارز ذخیره نشده.")
-
-    event = state.get("smc", {}).get("latest_event", {}).get(symbol)
-    if event and event.get("timeframe") == "30m":
+    smc = state.get("smc", {})
+    latest = smc.get("latest_event", {})
+    event = latest.get(f"{symbol}:{timeframe}") or latest.get(symbol)
+    if event and event.get("timeframe") == timeframe:
         stamp = _format_time(event["candle_time"]) if event.get("candle_time") else "نامشخص"
         lines.extend([
-            f"آخرین شکست ثبت‌شده: {event.get('direction', 'نامشخص')}",
+            f"جهت آخرین شکست: {event.get('direction', 'نامشخص')}",
             f"زمان کندل شکست: {stamp}",
             f"نوع ساختار: {event.get('kind', 'نامشخص')}",
+            f"شناسه رویداد: {event.get('event_id', 'نامشخص')}",
         ])
     else:
-        lines.append("رویداد شکست 30m ذخیره‌شده‌ای برای نمایش وجود ندارد.")
+        lines.append("برای این ارز و تایم‌فریم هنوز شکست معتبری ذخیره نشده است.")
 
-    lines.extend(["", "⏱️ خستگی یک‌ساعته (1H)"])
+    monitor = smc.get("monitor_status", {})
+    if monitor.get("symbol") == symbol and monitor.get("timeframe") == timeframe:
+        checked = _format_time(monitor["checked_at"]) if monitor.get("checked_at") else "نامشخص"
+        status = {
+            "no_break": "در آخرین چرخه شکست تازه‌ای رخ نداد؛ شکست ذخیره‌شدهٔ قبلی در بالا حفظ شده است.",
+            "break_detected": "در آخرین چرخه شکست شناسایی شد.",
+        }.get(monitor.get("status"), monitor.get("status", "نامشخص"))
+        lines.extend([f"نتیجه آخرین اسکن: {status}", f"زمان آخرین اسکن: {checked}"])
+    else:
+        lines.append("وضعیت آخرین چرخه SMC برای این تنظیم هنوز ثبت نشده است.")
+
+    lines.extend(["", "⏱️ آخرین وضعیت خستگی در تایم‌فریم 1H"])
     fatigue = state.get("fatigue", {})
     for direction, label in (("bullish", "صعودی BUY"), ("bearish", "نزولی SELL")):
         item = fatigue.get(f"{symbol}:{direction}")
         if not item:
-            lines.append(f"{label}: هنوز داده‌ای ثبت نشده است.")
+            lines.append(f"{label}: هنوز داده‌ای ذخیره نشده است.")
             continue
         checked = _format_time(item["checked_at"]) if item.get("checked_at") else "نامشخص"
         candle = _format_time(item["candle_time"]) if item.get("candle_time") else "نامشخص"
         score = item.get("score")
         score_text = f" | امتیاز: {score}/100" if score is not None else ""
         lines.append(f"{label}: {item.get('status', 'نامشخص')}{score_text}")
-        lines.append(f"آخرین بررسی: {checked} | کندل مبنا: {candle}")
+        lines.append(f"زمان بررسی: {checked} | کندل مبنا: {candle}")
 
+    cycle = state.get("last_cycle", {})
+    if cycle.get("symbol") == symbol and cycle.get("timeframe") == timeframe:
+        completed = _format_time(cycle["completed_at"]) if cycle.get("completed_at") else "چرخه هنوز کامل نشده"
+        lines.extend(["", f"زمان پایان آخرین چرخه ثبت‌شده: {completed}",
+                      f"وضعیت چرخه: {cycle.get('status', 'نامشخص')}"])
     return "\\n".join(lines)
 
 
@@ -327,15 +332,18 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
             previous.get("status") != status
             and not (first_observation and status == "healthy")
         )
+        checked_at = int(time.time() * 1000)
+        # Keep the latest 1H assessment durably, even when no alert transition occurs.
+        with state_lock:
+            state.setdefault("fatigue", {})[key] = {
+                "status": status, "candle_time": candle_time,
+                "score": result.get("score"),
+                "reported_at": previous.get("reported_at"),
+                "checked_at": checked_at,
+                "timeframe": "1h",
+            }
+            save_state(state)
         if not should_report:
-            with state_lock:
-                state.setdefault("fatigue", {})[key] = {
-                    "status": status, "candle_time": candle_time,
-                    "score": result.get("score"),
-                    "reported_at": previous.get("reported_at"),
-                    "checked_at": int(time.time() * 1000),
-                }
-                save_state(state)
             continue
 
         score = result.get("score")
@@ -359,11 +367,7 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
         # Text is deliberately delivered first; the two NEXUS charts follow it.
         _send_report("\n".join(lines), symbol, attach_button=True)
         with state_lock:
-            state.setdefault("fatigue", {})[key] = {
-                "status": status, "candle_time": candle_time,
-                "score": result.get("score"), "reported_at": int(time.time() * 1000),
-                "checked_at": int(time.time() * 1000),
-            }
+            state.setdefault("fatigue", {})[key]["reported_at"] = int(time.time() * 1000)
             save_state(state)
     return results
 
@@ -415,6 +419,13 @@ def scan_selected(state, save_state, state_lock):
             "symbol": symbol, "timeframe": timeframe,
             "status": "break_detected", "checked_at": checked_at,
         }
+        latest_events = smc_state.setdefault("latest_event", {})
+        latest_events[f"{symbol}:{timeframe}"] = {
+            "direction": event["direction"], "timeframe": timeframe,
+            "candle_time": event["candle_time"], "kind": event.get("kind"),
+            "event_id": event["event_id"], "symbol": symbol,
+            "stored_at": checked_at,
+        }
         save_state(state)
     last_alerted = smc_state.setdefault("last_alerted_event", {})
     if last_alerted.get(f"{symbol}:{timeframe}") == event_key:
@@ -430,11 +441,6 @@ def scan_selected(state, save_state, state_lock):
         smc_state = state.setdefault("smc", {})
         smc_state.setdefault("last_alerted_event", {})[f"{symbol}:{timeframe}"] = event_key
         smc_state.setdefault("last_alerted_at", {})[f"{symbol}:{timeframe}"] = int(time.time() * 1000)
-        smc_state.setdefault("latest_event", {})[symbol] = {
-            "direction": event["direction"], "timeframe": timeframe,
-            "candle_time": event["candle_time"], "kind": event.get("kind"),
-            "event_id": event["event_id"],
-        }
         save_state(state)
     LOG.info("Delivered SMC breakout report for %s %s (%s)", symbol, timeframe, event["direction"])
     return True
