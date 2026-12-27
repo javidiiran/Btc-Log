@@ -9,7 +9,7 @@ import time
 
 from config import STATE_FILE
 from services.telegram import send_message
-from services.telegram_control import poll_once, send_startup_prompt
+from services.telegram_control import poll_once
 from services.market_data import get_all_tradeable_symbols
 from selected_smc import scan_selected
 
@@ -72,10 +72,6 @@ def main():
     if not os.getenv("TELEGRAM_BOT_TOKEN") or not os.getenv("TELEGRAM_CHAT_ID"):
         raise RuntimeError("Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in repository Actions secrets")
     state = load_state()
-    try:
-        send_startup_prompt()
-    except Exception:
-        LOG.exception("Could not send startup selection button")
     offset = 0
     started = time.monotonic()
     next_scan = 0.0
