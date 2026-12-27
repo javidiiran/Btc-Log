@@ -88,3 +88,15 @@ def test_startup_prompt_shows_choose_and_latest_status_without_selection(monkeyp
     markup = json.loads(sent[0]["reply_markup"])
     callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
     assert callbacks == ["choose_coin:0", "latest_status"]
+
+
+def test_selection_menu_always_shows_remove_control_without_active_coin():
+    markup = control._selection_markup()
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    assert callbacks == ["choose_coin:0", "remove_selected", "latest_status"]
+
+
+def test_selection_menu_remove_control_targets_active_coin_when_known():
+    markup = control._selection_markup(symbol="PF_TAOUSD")
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    assert callbacks == ["choose_coin:0", "remove_coin:PF_TAOUSD", "latest_status"]

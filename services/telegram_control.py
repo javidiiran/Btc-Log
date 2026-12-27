@@ -19,8 +19,8 @@ def _allowed(chat_id):
 
 def _selection_markup(page=0, symbol=None):
     rows = [[{"text": "انتخاب ارز", "callback_data": f"choose_coin:{page}"}]]
-    if symbol:
-        rows.append([{"text": "🗑 حذف ارز از چرخه اسکن", "callback_data": f"remove_coin:{symbol}"}])
+    # Always show this control; resolve the active symbol at click time if needed.
+    rows.append([{"text": "🗑 حذف ارز از چرخه اسکن", "callback_data": f"remove_coin:{symbol}" if symbol else "remove_selected"}])
     rows.append([{"text": "📋 آخرین وضعیت", "callback_data": "latest_status"}])
     return {"inline_keyboard": rows}
 
@@ -157,14 +157,19 @@ def poll_once(offset, state, save_state):
                 state["selection"] = {}
                 save_state(state)
                 _show_timeframes(symbol, chat_id, message_id)
-            elif data.startswith("remove_coin:"):
-                symbol = data.split(":", 1)[1].upper()
+            elif data == "remove_selected" or data.startswith("remove_coin:"):
                 current = state.get("selection") or {}
                 current_symbol = str(current.get("symbol", "")).upper()
+                symbol = current_symbol if data == "remove_selected" else data.split(":", 1)[1].upper()
+                if not current_symbol:
+                    _edit_control(chat_id, message_id,
+                                  "⏸️ هیچ ارزی در حال حاضر در چرخه اسکن فعال نیست.",
+                                  _selection_markup())
+                    continue
                 if current_symbol != symbol:
                     _edit_control(chat_id, message_id,
                                   f"این دکمه مربوط به {symbol} است، اما این ارز دیگر انتخاب فعال نیست.",
-                                  _selection_markup())
+                                  _selection_markup(symbol=current_symbol))
                     continue
                 state["selection"] = {}
                 if str(state.get("selection_pending_symbol", "")).upper() == symbol:
