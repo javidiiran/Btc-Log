@@ -50,3 +50,30 @@ def test_nexus_rating_classification_and_circle_mapping():
     assert selected_smc._rating_circle("BEARISH") == "🔴"
     assert selected_smc._rating_circle("NEUTRAL") == "⚪"
     assert selected_smc._rating_circle(None) == "⚫"
+
+
+
+def test_report_sends_both_charts_before_text_and_attaches_coin_button(monkeypatch):
+    delivered = []
+    monkeypatch.setattr(selected_smc, "_send_nexus_charts",
+                        lambda symbol: delivered.append(("charts", symbol)))
+    monkeypatch.setattr(selected_smc, "_post",
+                        lambda method, data: delivered.append((method, data)) or {"ok": True})
+    result = selected_smc._send_report("report body", "PF_ETHUSD", attach_button=True)
+    assert result == {"ok": True}
+    assert delivered[0] == ("charts", "PF_ETHUSD")
+    assert delivered[1][0] == "sendMessage"
+    assert "دو تصویر NEXUS ارسال شد" in delivered[1][1]["text"]
+    assert "انتخاب ارز" in delivered[1][1]["reply_markup"]
+
+
+def test_report_is_not_marked_delivered_when_chart_generation_fails(monkeypatch):
+    sent = []
+    def fail_charts(symbol):
+        raise RuntimeError("chart generation failed")
+    monkeypatch.setattr(selected_smc, "_send_nexus_charts", fail_charts)
+    monkeypatch.setattr(selected_smc, "_post", lambda *args, **kwargs: sent.append(args) or {"ok": True})
+    import pytest
+    with pytest.raises(RuntimeError, match="chart generation failed"):
+        selected_smc._send_report("report body", "PF_ETHUSD", attach_button=True)
+    assert sent == []
