@@ -174,8 +174,16 @@ def main():
     next_scan = 0.0
     next_audit_publish = time.monotonic() + AUDIT_PUBLISH_SECONDS
     while RUNNING and time.monotonic() - started < MAX_RUNTIME:
+        previous_selection = dict(state.get("selection") or {})
         try:
             offset = poll_once(offset, state, save_state)
+            current_selection = dict(state.get("selection") or {})
+            if current_selection != previous_selection:
+                # Selection/removal must survive a runner restart immediately,
+                # not wait for the periodic audit checkpoint.
+                save_state(state)
+                _publish_audit_checkpoint()
+                next_audit_publish = time.monotonic() + AUDIT_PUBLISH_SECONDS
         except Exception:
             LOG.exception("Telegram polling failed; retrying")
             time.sleep(3)
