@@ -18,7 +18,10 @@ def _allowed(chat_id):
 
 
 def _selection_markup(page=0):
-    return {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": f"choose_coin:{page}"}]]}
+    return {"inline_keyboard": [
+        [{"text": "انتخاب ارز", "callback_data": f"choose_coin:{page}"}],
+        [{"text": "📋 آخرین وضعیت", "callback_data": "latest_status"}],
+    ]}
 
 
 def _remove_markup(symbol, include_choose=True):
@@ -131,7 +134,10 @@ def poll_once(offset, state, save_state):
         except Exception:
             LOG.exception("Could not acknowledge Telegram callback")
         try:
-            if data.startswith("choose_coin:"):
+            if data == "latest_status":
+                from selected_smc import send_latest_status_report
+                send_latest_status_report(state)
+            elif data.startswith("choose_coin:"):
                 _show_coins(int(data.split(":", 1)[1]), chat_id, message_id)
             elif data.startswith("coin:"):
                 symbol = data.split(":", 1)[1].upper()
