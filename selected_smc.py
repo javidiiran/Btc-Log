@@ -146,7 +146,7 @@ def _latest_other_status_lines(state, symbol, report_kind):
         event = state.get("smc", {}).get("latest_event", {}).get(symbol)
         if event:
             stamp = _format_time(event["candle_time"]) if event.get("candle_time") else "نامشخص"
-            lines.extend([f"آخرین شکست ثبت‌شده: {event.get('direction')} در {event.get('timeframe')}",
+            lines.extend([f"آخرین شکست SMC: {event.get('direction')} در {event.get('timeframe')}",
                           f"زمان کندل شکست: {stamp}", f"نوع ساختار: {event.get('kind', 'نامشخص')}"])
     return lines
 
