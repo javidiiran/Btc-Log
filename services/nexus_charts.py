@@ -207,10 +207,14 @@ def _latest_calculated_level_range(
     if price is None or price <= 0:
         return None
     try:
-        from .engine2 import _hourly_trend_direction, _quarter_hour_swing_zone
+        from services.nexus_chart_levels import _hourly_trend_direction, _quarter_hour_swing_zone
         direction = _hourly_trend_direction(candles_1h)
         directions = [direction] if direction in ("bullish", "bearish") else ["bullish", "bearish"]
-        asset = {"discovery_15m_candles": candles_15m, "last_price": price}
+        asset = {
+            "discovery_1h_candles": candles_1h,
+            "discovery_15m_candles": candles_15m,
+            "last_price": price,
+        }
         zones = []
         for candidate_direction in directions:
             zone = _quarter_hour_swing_zone(
@@ -225,7 +229,7 @@ def _latest_calculated_level_range(
             "low": float(chosen["zone_low"]),
             "high": float(chosen["zone_high"]),
             "direction": "BUY" if chosen.get("location") == "15m_support" else "SELL",
-            "source": "latest_engine2_15m_level_discovery",
+            "source": "nexus_engine2_15m_level_discovery",
             "price_inside_box": bool(chosen.get("level_position", {}).get("eligible")),
         }
     except Exception:
