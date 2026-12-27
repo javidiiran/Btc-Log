@@ -315,10 +315,8 @@ def send_media_group(
 
             caption = item.get("caption")
 
-            if caption and index == 0:
-                media_item["caption"] = caption[
-                    :MAX_CAPTION_LENGTH
-                ]
+            if caption:
+                media_item["caption"] = caption[:MAX_CAPTION_LENGTH]
 
             media.append(media_item)
 
