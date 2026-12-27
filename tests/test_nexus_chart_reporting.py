@@ -108,3 +108,36 @@ def test_selection_report_contains_six_timeframe_rating_and_macd(monkeypatch):
     for tf in ("5m", "15m", "30m", "1h", "4h", "1d"):
         assert f"{tf}:🟢" in report
         assert f"{tf}:🔴" in report
+
+
+def test_hourly_fatigue_reports_both_directions_for_selected_symbol(monkeypatch):
+    import threading
+
+    candles = [{"time": 1_800_000, "close": 101.0}]
+    monkeypatch.setattr(selected_smc, "get_candles",
+                        lambda symbol, timeframe, **kwargs: candles)
+    monkeypatch.setattr(
+        selected_smc, "evaluate_hourly_fatigue",
+        lambda rows, direction: {
+            "status": "blocked" if direction == "bullish" else "caution",
+            "score": 70 if direction == "bullish" else 40,
+            "evidence_group_count": 2 if direction == "bullish" else 1,
+            "reversal_confirmed": False, "reason": "test",
+        },
+    )
+    sent = []
+    monkeypatch.setattr(
+        selected_smc, "_send_report",
+        lambda report, symbol, attach_button=False:
+            sent.append((report, symbol, attach_button)) or {"ok": True},
+    )
+    state = {"fatigue": {}}
+    selected_smc._run_hourly_fatigue_report(
+        state, lambda current: None, threading.Lock(), "PF_ETHUSD"
+    )
+    assert len(sent) == 2
+    assert all(symbol == "PF_ETHUSD" for _, symbol, _ in sent)
+    assert "صعودی (BUY)" in sent[0][0]
+    assert "نزولی (SELL)" in sent[1][0]
+    assert state["fatigue"]["PF_ETHUSD:bullish"]["status"] == "blocked"
+    assert state["fatigue"]["PF_ETHUSD:bearish"]["status"] == "caution"
