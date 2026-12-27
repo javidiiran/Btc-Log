@@ -11,7 +11,7 @@
       "symbol": "PF_XAUTUSD",
       "timeframe": "30m",
       "status": "no_break",
-      "checked_at": 1798387984734
+      "checked_at": 1798388288178
     }
   },
   "fatigue": {
@@ -52,7 +52,7 @@
       "candle_time": 1798383600000,
       "score": 0,
       "reported_at": null,
-      "checked_at": 1798387984299,
+      "checked_at": 1798388287743,
       "timeframe": "1h"
     },
     "PF_XAUTUSD:bearish": {
@@ -60,14 +60,14 @@
       "candle_time": 1798383600000,
       "score": 57,
       "reported_at": 1798387255613,
-      "checked_at": 1798387984300,
+      "checked_at": 1798388287744,
       "timeframe": "1h"
     }
   },
   "last_cycle": {
     "status": "verified",
-    "started_at": 1798387984129,
-    "completed_at": 1798387984735,
+    "started_at": 1798388287556,
+    "completed_at": 1798388288179,
     "symbol": "PF_XAUTUSD",
     "timeframe": "30m",
     "workflow_run_id": "52132662530",
@@ -78,7 +78,7 @@
         "candle_time": 1798383600000,
         "score": 0,
         "reported_at": null,
-        "checked_at": 1798387984299,
+        "checked_at": 1798388287743,
         "timeframe": "1h"
       },
       "bearish": {
@@ -86,7 +86,7 @@
         "candle_time": 1798383600000,
         "score": 57,
         "reported_at": 1798387255613,
-        "checked_at": 1798387984300,
+        "checked_at": 1798388287744,
         "timeframe": "1h"
       }
     },
@@ -94,7 +94,7 @@
       "symbol": "PF_XAUTUSD",
       "timeframe": "30m",
       "status": "no_break",
-      "checked_at": 1798387984734
+      "checked_at": 1798388288178
     },
     "error": null,
     "current_selection": {
