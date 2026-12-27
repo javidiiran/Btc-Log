@@ -7,13 +7,15 @@ specific to this application.
 import json
 import logging
 import time
+import tempfile
+from pathlib import Path
 from datetime import datetime, timezone
 
 from config import TELEGRAM_CHAT_ID
-from indicators.macd import calculate_macd
-from indicators.technical_ratings import calculate_technical_ratings
-from services.market_data import get_candles, get_rating_candles
-from services.telegram import send_message, _post
+from indicators.nexus_technical_ratings import fetch_technical_ratings, fetch_technical_macd, TV_INTERVAL_COLUMNS
+from services.market_data import get_candles
+from services.nexus_charts import render_asset_chart
+from services.telegram import send_message, send_media_group, _post
 import services.smc_breakout as source_smc
 
 LOG = logging.getLogger("alarm_coin.selected_smc")
@@ -29,45 +31,75 @@ def _format_time(timestamp):
     return datetime.fromtimestamp(timestamp / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
-def _macd_state(symbol, timeframe):
-    candles = get_candles(symbol=symbol, timeframe=timeframe, limit=300, closed_only=True)
-    closes = [float(row["close"]) for row in candles]
-    if len(closes) < 34:
-        return "ناموجود"
-    line, signal, _ = calculate_macd(closes)
-    if line[-1] > signal[-1]:
-        return "🟢 صعودی"
-    if line[-1] < signal[-1]:
-        return "🔴 نزولی"
-    return "⚪ خنثی"
+def _rating_circle(value):
+    return {"BULLISH": "🟢", "BEARISH": "🔴", "NEUTRAL": "⚪"}.get(value, "⚫")
+
+
+def _indicator_snapshot(symbol):
+    ratings_payload = fetch_technical_ratings([symbol]).get(symbol, {})
+    macd_payload = fetch_technical_macd(symbol)
+    ratings = ratings_payload.get("ratings", {})
+    macd = macd_payload.get("timeframes", {})
+    rating_line = "  ".join(
+        f"{tf}:{_rating_circle(ratings.get(tf))}" for tf in TIMEFRAMES
+    )
+    macd_line = "  ".join(
+        f"{tf}:{_rating_circle((macd.get(tf) or {}).get('direction'))}"
+        for tf in TIMEFRAMES
+    )
+    return ratings, macd, rating_line, macd_line
+
+
+def _send_nexus_charts(symbol):
+    """Render the two canonical NEXUS charts: selected asset and BTC."""
+    btc = "PF_XBTUSD"
+    asset_h1 = get_candles(symbol, "1h", limit=480, closed_only=True)
+    asset_m30 = get_candles(symbol, "30m", limit=480, closed_only=True)
+    asset_m15 = get_candles(symbol, "15m", limit=480, closed_only=True)
+    if symbol == btc:
+        btc_h1, btc_m30, btc_m15 = asset_h1, asset_m30, asset_m15
+    else:
+        btc_h1 = get_candles(btc, "1h", limit=480, closed_only=True)
+        btc_m30 = get_candles(btc, "30m", limit=480, closed_only=True)
+        btc_m15 = get_candles(btc, "15m", limit=480, closed_only=True)
+
+    asset_png = render_asset_chart(
+        symbol, asset_h1, asset_m30, asset_m15,
+        btc_candles_1h=btc_h1, btc_candles_30m=btc_m30,
+    )
+    btc_png = render_asset_chart(
+        btc, btc_h1, btc_m30, btc_m15,
+        btc_candles_1h=btc_h1, btc_candles_30m=btc_m30,
+    )
+    with tempfile.TemporaryDirectory(prefix="alarm-coin-charts-") as directory:
+        asset_path = Path(directory) / "asset.png"
+        btc_path = Path(directory) / "bitcoin.png"
+        asset_path.write_bytes(asset_png)
+        btc_path.write_bytes(btc_png)
+        send_media_group([
+            {"path": str(asset_path), "caption": f"NEXUS | {symbol}"},
+            {"path": str(btc_path), "caption": "NEXUS | PF_XBTUSD (BTC)"},
+        ])
+
+
+def _send_report(text, symbol, attach_button=True):
+    try:
+        _send_nexus_charts(symbol)
+        image_note = "دو تصویر NEXUS (ارز انتخابی و BTC) ارسال شد."
+    except Exception as exc:
+        LOG.exception("NEXUS chart delivery failed for %s", symbol)
+        image_note = f"⚠️ تولید/ارسال تصویر ناموفق بود: {type(exc).__name__}: {str(exc)[:180]}"
+    text = text + "\\n\\n" + image_note
+    markup = {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}]]} if attach_button else None
+    payload = {"chat_id": TELEGRAM_CHAT_ID, "text": text}
+    if markup:
+        payload["reply_markup"] = json.dumps(markup, ensure_ascii=False)
+    return _post("sendMessage", data=payload)
 
 
 def build_report(event, timeframe):
     symbol = event["symbol"]
-    ratings = {}
-    macd = {}
-    for tf in TIMEFRAMES:
-        try:
-            ratings[tf] = calculate_technical_ratings(get_rating_candles(symbol, tf))
-        except Exception as exc:
-            LOG.warning("%s rating %s unavailable: %s", symbol, tf, exc)
-            ratings[tf] = None
-        try:
-            macd[tf] = _macd_state(symbol, tf)
-        except Exception as exc:
-            LOG.warning("%s MACD %s unavailable: %s", symbol, tf, exc)
-            macd[tf] = "ناموجود"
-
-    def rating_mark(value):
-        label = str((value or {}).get("all_rating", "UNAVAILABLE")).upper()
-        if label in ("BUY", "STRONG_BUY"):
-            return "🟢"
-        if label in ("SELL", "STRONG_SELL"):
-            return "🔴"
-        if label == "NEUTRAL":
-            return "⚪"
-        return "⚫"
-
+    _, _, rating_line, macd_line = _indicator_snapshot(symbol)
     direction = event["direction"]
     marker = "🟢" if direction == "BUY" else "🔴"
     lines = [
@@ -80,16 +112,40 @@ def build_report(event, timeframe):
         f"نوع ساختار: {event['kind']}",
         f"زمان کندل شکست: {_format_time(event['candle_time'])}",
         "",
-        "📊 Technical Rating (ALL)",
-        "  ".join(f"{tf}:{rating_mark(ratings[tf])}" for tf in TIMEFRAMES),
+        "📊 Technical Rating (TradingView Recommend.All)",
+        rating_line,
         "",
-        "📉 MACD",
-        "  ".join(f"{tf}:{macd[tf]}" for tf in TIMEFRAMES),
+        "📉 MACD (TradingView)",
+        macd_line,
         "",
         "ریت تکنیکال و MACD صرفاً اطلاعات تکمیلی هستند و در منطق تشخیص شکست دخالت ندارند.",
         "منبع تشخیص: موتور SMC اسکنر ۱؛ فقط کندل‌های بسته‌شده.",
     ]
-    return "\n".join(lines)
+    return "\\n".join(lines)
+
+
+def send_selection_report(symbol, timeframe):
+    """Send an immediate market snapshot after the user selects symbol and timeframe."""
+    symbol = str(symbol).upper()
+    candles = get_candles(symbol, timeframe, limit=3, closed_only=True)
+    latest = candles[-1]
+    _, _, rating_line, macd_line = _indicator_snapshot(symbol)
+    lines = [
+        "📊 گزارش وضعیت ارز انتخاب‌شده",
+        f"ارز: {symbol}",
+        f"تایم‌فریم پایش SMC: {timeframe}",
+        f"آخرین قیمت بسته‌شدن {timeframe}: {float(latest['close']):.10g}",
+        f"زمان کندل: {_format_time(int(latest['time']))}",
+        "",
+        "📊 Technical Rating (TradingView Recommend.All)",
+        rating_line,
+        "",
+        "📉 MACD (TradingView)",
+        macd_line,
+        "",
+        "پایش شکست SMC فقط روی همین ارز و تایم‌فریم انجام می‌شود.",
+    ]
+    return _send_report("\\n".join(lines), symbol, attach_button=True)
 
 
 def scan_selected(state, save_state, state_lock):
