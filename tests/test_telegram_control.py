@@ -65,3 +65,26 @@ def test_latest_status_callback_sends_manual_snapshot_without_scanning(monkeypat
     state = {"selection": {"symbol": "PF_TAOUSD", "timeframe": "30m"}}
     control.poll_once(0, state, lambda value: None)
     assert sent == [state]
+
+
+def test_startup_prompt_shows_controls_and_active_coin_removal(monkeypatch):
+    import json
+    sent = []
+    monkeypatch.setattr(control, "TELEGRAM_CHAT_ID", "123")
+    monkeypatch.setattr(control, "_post", lambda method, data: sent.append(data) or {"ok": True})
+    control.send_startup_prompt({"selection": {"symbol": "PF_TAOUSD", "timeframe": "30m"}})
+    assert len(sent) == 1
+    markup = json.loads(sent[0]["reply_markup"])
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    assert callbacks == ["choose_coin:0", "remove_coin:PF_TAOUSD", "latest_status"]
+
+
+def test_startup_prompt_shows_choose_and_latest_status_without_selection(monkeypatch):
+    import json
+    sent = []
+    monkeypatch.setattr(control, "TELEGRAM_CHAT_ID", "123")
+    monkeypatch.setattr(control, "_post", lambda method, data: sent.append(data) or {"ok": True})
+    control.send_startup_prompt({"selection": {}})
+    markup = json.loads(sent[0]["reply_markup"])
+    callbacks = [button["callback_data"] for row in markup["inline_keyboard"] for button in row]
+    assert callbacks == ["choose_coin:0", "latest_status"]

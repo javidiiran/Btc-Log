@@ -17,11 +17,12 @@ def _allowed(chat_id):
     return str(chat_id) == str(TELEGRAM_CHAT_ID)
 
 
-def _selection_markup(page=0):
-    return {"inline_keyboard": [
-        [{"text": "انتخاب ارز", "callback_data": f"choose_coin:{page}"}],
-        [{"text": "📋 آخرین وضعیت", "callback_data": "latest_status"}],
-    ]}
+def _selection_markup(page=0, symbol=None):
+    rows = [[{"text": "انتخاب ارز", "callback_data": f"choose_coin:{page}"}]]
+    if symbol:
+        rows.append([{"text": "🗑 حذف ارز از چرخه اسکن", "callback_data": f"remove_coin:{symbol}"}])
+    rows.append([{"text": "📋 آخرین وضعیت", "callback_data": "latest_status"}])
+    return {"inline_keyboard": rows}
 
 
 def _remove_markup(symbol, include_choose=True):
@@ -32,12 +33,18 @@ def _remove_markup(symbol, include_choose=True):
     return {"inline_keyboard": rows}
 
 
-def _send_selection_button():
-    # Used only before the first SMC report (or on /start); never as a persistent menu.
+def _send_selection_button(state=None):
+    # Publish controls immediately on startup and on /start, not only after reports.
+    selection = (state or {}).get("selection") or {}
+    symbol = str(selection.get("symbol", "")).upper() or None
+    if symbol:
+        message = f"کنترل پایش فعال | ارز: {symbol} | SMC: {selection.get('timeframe', 'نامشخص')}"
+    else:
+        message = "هنوز ارزی برای پایش انتخاب نشده است. برای شروع، ارز را انتخاب کنید."
     return _post("sendMessage", data={
         "chat_id": TELEGRAM_CHAT_ID,
-        "text": "هنوز گزارش شکست SMC ثبت نشده است. برای شروع، ارز را انتخاب کنید.",
-        "reply_markup": json.dumps(_selection_markup(), ensure_ascii=False),
+        "text": message,
+        "reply_markup": json.dumps(_selection_markup(symbol=symbol), ensure_ascii=False),
     })
 
 
@@ -123,7 +130,7 @@ def poll_once(offset, state, save_state):
         if message:
             text = str(message.get("text", "")).strip()
             if text in ("/start", "/choose", "انتخاب ارز"):
-                _send_selection_button()
+                _send_selection_button(state)
         if not callback:
             continue
         data = str(callback.get("data", ""))
@@ -195,5 +202,5 @@ def poll_once(offset, state, save_state):
     return offset
 
 
-def send_startup_prompt():
-    return _send_selection_button()
+def send_startup_prompt(state=None):
+    return _send_selection_button(state)
