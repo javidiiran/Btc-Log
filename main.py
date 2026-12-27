@@ -65,6 +65,58 @@ def _shutdown(signum, frame):
     LOG.info("Shutdown requested: %s", signum)
 
 
+def _utc_ms():
+    return int(time.time() * 1000)
+
+
+def _record_cycle_start(state, selection):
+    """Persist a compact audit record for the most recent scheduled scan cycle."""
+    selected = dict(selection or {})
+    state["last_cycle"] = {
+        "status": "running" if selected.get("symbol") and selected.get("timeframe") else "idle_no_selection",
+        "started_at": _utc_ms(),
+        "completed_at": None,
+        "symbol": selected.get("symbol"),
+        "timeframe": selected.get("timeframe"),
+        "workflow_run_id": os.getenv("GITHUB_RUN_ID"),
+        "commit_sha": os.getenv("GITHUB_SHA"),
+        "fatigue": {},
+        "smc": {},
+        "error": None,
+    }
+
+
+def _record_cycle_finish(state, error=None):
+    """Capture verifiable engine timestamps/statuses without inferring success."""
+    cycle = state.setdefault("last_cycle", {})
+    cycle["completed_at"] = _utc_ms()
+    selection = state.get("selection") or {}
+    cycle["current_selection"] = dict(selection)
+    symbol = cycle.get("symbol")
+    if symbol:
+        fatigue = state.get("fatigue", {})
+        cycle["fatigue"] = {
+            direction: dict(fatigue.get(f"{symbol}:{direction}", {}))
+            for direction in ("bullish", "bearish")
+        }
+        monitor = state.get("smc", {}).get("monitor_status", {})
+        cycle["smc"] = dict(monitor) if monitor.get("symbol") == symbol else {}
+    if error:
+        cycle["status"] = "error"
+        cycle["error"] = str(error)[:1000]
+    elif not symbol:
+        cycle["status"] = "idle_no_selection"
+    elif cycle.get("current_selection") != {
+        "symbol": symbol, "timeframe": cycle.get("timeframe")
+    }:
+        cycle["status"] = "selection_changed_during_cycle"
+    elif cycle.get("smc"):
+        cycle["status"] = "completed"
+    else:
+        cycle["status"] = "incomplete"
+    state["last_cycle"] = cycle
+
+
 signal.signal(signal.SIGINT, _shutdown)
 signal.signal(signal.SIGTERM, _shutdown)
 
@@ -84,16 +136,23 @@ def main():
             time.sleep(3)
         now = time.monotonic()
         if now >= next_scan:
-            selection = state.get("selection") or {}
+            selection = dict(state.get("selection") or {})
+            _record_cycle_start(state, selection)
+            save_state(state)
+            cycle_error = None
             if selection.get("symbol") and selection.get("timeframe"):
                 try:
                     scan_selected(state, save_state, LOCK)
                 except Exception as exc:
+                    cycle_error = exc
                     LOG.exception("Selected SMC scan failed")
                     try:
                         send_message(f"⚠️ خطای پایش {selection.get('symbol')} {selection.get('timeframe')}: {str(exc)[:1200]}")
                     except Exception:
                         LOG.exception("Could not send scan error to Telegram")
+            _record_cycle_finish(state, cycle_error)
+            save_state(state)
+            LOG.info("AUDIT_CYCLE %s", json.dumps(state["last_cycle"], ensure_ascii=False, sort_keys=True))
             next_scan = now + SCAN_SECONDS
     LOG.info("Runtime window ended; state will be committed by GitHub Actions")
 
