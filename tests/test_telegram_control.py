@@ -50,8 +50,17 @@ def test_stale_remove_button_cannot_remove_different_active_coin(monkeypatch):
 
 
 def test_latest_status_callback_sends_manual_snapshot_without_scanning(monkeypatch):
+    import threading
     import services.telegram_control as control
     sent = []
+
+    class ImmediateThread:
+        def __init__(self, target, args=(), kwargs=None, **options):
+            self.target, self.args, self.kwargs = target, args, kwargs or {}
+        def start(self):
+            self.target(*self.args, **self.kwargs)
+
+    monkeypatch.setattr(threading, "Thread", ImmediateThread)
     monkeypatch.setattr(control, "_get_updates", lambda offset: [{
         "update_id": 11,
         "callback_query": {
