@@ -7,7 +7,7 @@ from services.smc_breakout import (
 
 def candle(index, close):
     return Candle(
-        time=index * 3_600_000,
+        time=index * 1800000,
         open=close,
         high=close + 1,
         low=close - 1,
@@ -129,7 +129,7 @@ def test_altcoins_are_not_scanned_or_reported_without_btc_trigger(monkeypatch):
     assert scanned == [smc.BTC_SYMBOL]
 
 
-def test_btc_breakout_without_altcoin_breakout_sends_no_telegram_report(monkeypatch):
+def test_btc_smc_trigger_authorizes_report_even_without_altcoin_breakouts(monkeypatch):
     import threading
     import services.smc_breakout as smc
 
@@ -183,7 +183,7 @@ def test_btc_breakout_without_altcoin_breakout_sends_no_telegram_report(monkeypa
 
     assert scanned[0] == (smc.BTC_SYMBOL, None, 1)
     assert ("PF_ETHUSD", "BUY", 3) in scanned
-    assert sent_messages == []
+    assert len(sent_messages) == 1
     assert smc.BTC_SYMBOL in state["smc"]["cooldown_until"]
     assert "PF_ETHUSD" not in state["smc"]["cooldown_until"]
     assert state["smc"]["last_alerted_event"][smc.BTC_SYMBOL] == "btc-breakout-1"
@@ -213,7 +213,7 @@ def test_scan_symbol_accepts_same_direction_first_breakout_in_any_of_last_three_
         source_index=4,
         created_index=5,
     )
-    monkeypatch.setattr(smc, "_fetch_closed_1h_candles", lambda symbol: candles)
+    monkeypatch.setattr(smc, "_fetch_closed_smc_candles", lambda symbol: candles)
     monkeypatch.setattr(smc, "build_all_smc_boxes", lambda rows: [("swing", bullish)])
 
     event = smc._scan_symbol("PF_ETHUSD", required_direction="BUY", lookback=3)
@@ -244,7 +244,7 @@ def test_scan_symbol_rejects_breakouts_older_than_three_candles_or_wrong_directi
         source_index=4,
         created_index=5,
     )
-    monkeypatch.setattr(smc, "_fetch_closed_1h_candles", lambda symbol: candles)
+    monkeypatch.setattr(smc, "_fetch_closed_smc_candles", lambda symbol: candles)
     monkeypatch.setattr(smc, "build_all_smc_boxes", lambda rows: [("swing", bullish)])
 
     assert smc._scan_symbol("PF_ETHUSD", required_direction="BUY", lookback=3) is None
@@ -259,7 +259,7 @@ def test_report_chart_survives_missing_impulse_data_and_short_price_history(monk
 
     rows = [
         {
-            "time": index * 3_600_000,
+            "time": index * 1800000,
             "open": 100.0,
             "high": 102.0,
             "low": 98.0,
@@ -269,7 +269,7 @@ def test_report_chart_survives_missing_impulse_data_and_short_price_history(monk
         for index in range(60)
     ]
     monkeypatch.setattr(smc, "get_candles", lambda **kwargs: (
-        rows if kwargs["timeframe"] == "1h"
+        rows if kwargs["timeframe"] == "30m"
         else (_ for _ in ()).throw(AssertionError("unexpected timeframe"))
     ))
     monkeypatch.setattr(smc, "build_all_smc_boxes", lambda candles: [])
@@ -316,7 +316,7 @@ def test_old_historical_gap_does_not_block_latest_contiguous_smc_window(monkeypa
     history_rows = [row(timestamp) for timestamp in history_times]
 
     # The newest 300 closed candles are complete and end at the expected
-    # latest closed 1h timestamp.
+    # latest closed 30m timestamp.
     recent_rows = [
         row(recent_start + index * interval)
         for index in range(300)
@@ -332,7 +332,7 @@ def test_old_historical_gap_does_not_block_latest_contiguous_smc_window(monkeypa
         ),
     )
 
-    candles = smc._fetch_closed_1h_candles("PF_XBTUSD")
+    candles = smc._fetch_closed_smc_candles("PF_XBTUSD")
 
     assert len(candles) >= smc.MIN_CANDLES
     assert candles[-1].time == expected_latest
@@ -340,6 +340,26 @@ def test_old_historical_gap_does_not_block_latest_contiguous_smc_window(monkeypa
         current.time - previous.time == interval
         for previous, current in zip(candles, candles[1:])
     )
+
+def test_alert_message_identifies_its_own_smc_timeframe():
+    import services.smc_breakout as smc
+
+    btc_event = {
+        "direction": "BUY",
+        "symbol": smc.BTC_SYMBOL,
+        "kind": "internal",
+        "low": 100.0,
+        "high": 101.0,
+        "close": 102.0,
+        "creation_time": 0,
+        "candle_time": 0,
+    }
+
+    message = smc._build_alert_message(btc_event, [])
+
+    assert f"موتور مستقل SMC: {smc.TF}" in message
+    assert f"فقط کندل‌های بسته‌شده {smc.TF}" in message
+    assert f"آخرین کندل بسته‌شده {smc.TF}" in message
 
 
 def test_breakout_ranking_follows_direction_and_puts_missing_changes_last():
@@ -382,8 +402,7 @@ def test_six_timeframe_rating_circles_are_inline_with_each_symbol():
             ("STRONG_BUY", "BUY", "NEUTRAL", "SELL", "STRONG_SELL", "UNAVAILABLE"),
         )
     }
-    circles = _format_smc_rating_circles(ratings)
-    assert circles == (
+    assert _format_smc_rating_circles(ratings) == (
         "5m:🟢  15m:🟢  30m:⚪  1h:🔴  4h:🔴  1d:⚫"
     )
 
@@ -401,12 +420,8 @@ def test_six_timeframe_rating_circles_are_inline_with_each_symbol():
         btc, [alt],
         ratings_by_symbol={"PF_XBTUSD": ratings, "PF_ETHUSD": ratings},
     )
-
     assert "مرتب‌سازی: بیشترین نزول روزانه به کمترین" in message
-    assert "PF_XBTUSD" not in message
-    assert "شکست معتبر BTC" not in message
-    assert message.count("ریت تکنیکال:") == 1
+    assert message.count("ریت تکنیکال:") == 2
     assert "📊 وضعیت اطلاعاتی تکنیکال ریت" not in message
     eth_line = message.index("1. 🔴 PF_ETHUSD")
-    eth_rating = message.index("ریت تکنیکال:", eth_line)
-    assert eth_rating > eth_line
+    assert message.index("ریت تکنیکال:", eth_line) > eth_line
