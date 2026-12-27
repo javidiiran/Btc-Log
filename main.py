@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Telegram-controlled, single-symbol Kraken Futures SMC monitor."""
+"""Telegram-controlled, multi-symbol Kraken Futures SMC monitor."""
 import json
+import copy
 import logging
 import os
 import signal
@@ -28,7 +29,7 @@ AUDIT_PUBLISH_SECONDS = int(os.getenv("AUDIT_PUBLISH_SECONDS", "300"))
 
 
 def _default_state():
-    return {"version": 1, "selection": {}, "smc": {"last_alerted_event": {}, "last_alerted_at": {}}, "fatigue": {}}
+    return {"version": 2, "selection": {}, "coins": {}, "coin_states": {}, "smc": {"last_alerted_event": {}, "last_alerted_at": {}}, "fatigue": {}}
 
 
 def load_state():
@@ -39,6 +40,17 @@ def load_state():
             raise ValueError("state must be an object")
         default = _default_state()
         state.setdefault("selection", {})
+        state.setdefault("coins", {})
+        state.setdefault("coin_states", {})
+        legacy = state.get("selection") or {}
+        if legacy.get("symbol") and legacy.get("timeframe"):
+            symbol = str(legacy["symbol"]).upper()
+            state["coins"].setdefault(symbol, {"enabled": True, "timeframe": legacy["timeframe"]})
+            state["coin_states"].setdefault(symbol, {
+                "selection": dict(legacy), "smc": state.get("smc", {}),
+                "fatigue": state.get("fatigue", {})
+            })
+        state["version"] = 2
         state.setdefault("smc", default["smc"])
         state["smc"].setdefault("last_alerted_event", {})
         state["smc"].setdefault("last_alerted_at", {})
@@ -210,23 +222,36 @@ def main():
     while RUNNING and time.monotonic() - started < MAX_RUNTIME:
         now = time.monotonic()
         if now >= next_scan:
-            selection = dict(state.get("selection") or {})
-            _record_cycle_start(state, selection)
-            save_state(state)
-            cycle_error = None
-            if selection.get("symbol") and selection.get("timeframe"):
+            # Scan every enabled symbol; PAGE_SIZE only paginates Telegram controls.
+            enabled = [(str(s).upper(), dict(c)) for s, c in list((state.get("coins") or {}).items())
+                       if c.get("enabled") and c.get("timeframe")]
+            if not enabled:
+                LOG.info("No enabled coins; scanner is idle")
+            for symbol, config in enabled:
+                if not RUNNING:
+                    break
+                with LOCK:
+                    coin_state = copy.deepcopy((state.get("coin_states") or {}).get(symbol) or _default_state())
+                selection = {"symbol": symbol, "timeframe": config["timeframe"]}
+                coin_state["selection"] = selection
+                _record_cycle_start(coin_state, selection)
+                cycle_error = None
                 try:
-                    scan_selected(state, save_state, LOCK)
+                    scan_selected(coin_state, lambda current: None, LOCK)
                 except Exception as exc:
                     cycle_error = exc
-                    LOG.exception("Selected SMC scan failed")
+                    LOG.exception("SMC scan failed for %s", symbol)
                     try:
-                        send_message(f"⚠️ خطای پایش {selection.get('symbol')} {selection.get('timeframe')}: {str(exc)[:1200]}")
+                        send_message(f"⚠️ خطای پایش {symbol} {config['timeframe']}: {str(exc)[:1200]}")
                     except Exception:
-                        LOG.exception("Could not send scan error to Telegram")
-            _record_cycle_finish(state, cycle_error)
-            save_state(state)
-            LOG.info("AUDIT_CYCLE %s", json.dumps(state["last_cycle"], ensure_ascii=False, sort_keys=True))
+                        LOG.exception("Could not send scan error to Telegram for %s", symbol)
+                _record_cycle_finish(coin_state, cycle_error)
+                with LOCK:
+                    state.setdefault("coin_states", {})[symbol] = coin_state
+                    state["last_cycle"] = copy.deepcopy(coin_state.get("last_cycle", {}))
+                    save_state(state)
+                LOG.info("AUDIT_CYCLE %s", json.dumps(coin_state.get("last_cycle", {}),
+                                                       ensure_ascii=False, sort_keys=True))
             next_scan = time.monotonic() + SCAN_SECONDS
         if time.monotonic() >= next_audit_publish:
             _publish_audit_checkpoint()

@@ -284,11 +284,11 @@ def send_latest_status_report(state):
     """Send a manual snapshot without fetching market data or starting a scan."""
     symbol = str((state.get("selection") or {}).get("symbol", "")).upper()
     report = build_latest_status_report(state)
-    markup = {"inline_keyboard": []}
-    if symbol:
-        markup["inline_keyboard"].append([{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}])
-        markup["inline_keyboard"].append([{"text": "🗑 حذف ارز از چرخه اسکن", "callback_data": f"remove_coin:{symbol}"}])
-    markup["inline_keyboard"].append([{"text": "📋 آخرین وضعیت", "callback_data": "latest_status"}])
+    markup = {"inline_keyboard": [
+        [{"text": "➕ انتخاب / فعال‌سازی ارز", "callback_data": "choose_coin:0"}],
+        [{"text": "🗑 حذف ارز از چرخه اسکن", "callback_data": "action:remove:0"}],
+        [{"text": "📋 آخرین وضعیت", "callback_data": "action:status:0"}],
+    ]}
     result = _post("sendMessage", data={
         "chat_id": TELEGRAM_CHAT_ID,
         "text": report,
