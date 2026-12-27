@@ -27,7 +27,22 @@ TF_INTERVAL_MS = {
 
 
 def _format_time(timestamp):
-    return datetime.fromtimestamp(timestamp / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    value = int(timestamp)
+    if value < 946684800000:
+        return "زمان نامعتبر (timestamp قدیمی/غیرواقعی)"
+    return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def _selection_matches(state, symbol, timeframe="30m"):
+    selection = state.get("selection") or {}
+    # A missing selection is allowed only for isolated unit use; the live
+    # monitor always has a complete selection before scanning.
+    if not selection:
+        return True
+    return (
+        str(selection.get("symbol", "")).upper() == str(symbol).upper()
+        and selection.get("timeframe") == timeframe
+    )
 
 
 def _rating_circle(value):
@@ -188,6 +203,14 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
         "unknown": "⚪ وضعیت خستگی نامشخص؛ داده کافی/معتبر نیست",
     }
     candle_time = int(candles[-1]["time"]) if candles else None
+    if not _selection_matches(state, symbol):
+        LOG.info("Discarding stale fatigue result for %s; current selection is %s",
+                 symbol, state.get("selection"))
+        return results
+    if candle_time is None or candle_time < 946684800000:
+        LOG.error("Discarding fatigue result for %s: invalid closed-candle timestamp %r",
+                  symbol, candle_time)
+        return results
 
     # Bullish and bearish exhaustion are independent. Never infer one
     # direction from the recent net return and skip the other direction.
@@ -266,6 +289,15 @@ def scan_selected(state, save_state, state_lock):
         source_smc.INTERVAL_MS = previous_interval
     if not event:
         return False
+    event_symbol = str(event.get("symbol", "")).upper()
+    if event_symbol != symbol:
+        LOG.error("Discarding unrelated SMC event: selected=%s event=%s",
+                  symbol, event_symbol or "<missing>")
+        return False
+    if not _selection_matches(state, symbol, timeframe):
+        LOG.info("Discarding stale SMC event for %s; current selection is %s",
+                 symbol, state.get("selection"))
+        return False
 
     event_key = f"{symbol}:{timeframe}:{event['event_id']}"
     smc_state = state.setdefault("smc", {})
@@ -275,6 +307,9 @@ def scan_selected(state, save_state, state_lock):
         return False
 
     report = build_report(event, timeframe, state=state)
+    if not _selection_matches(state, symbol, timeframe):
+        LOG.info("Discarding SMC report for %s after selection changed", symbol)
+        return False
     _send_report(report, symbol, attach_button=True)
     with state_lock:
         smc_state = state.setdefault("smc", {})
