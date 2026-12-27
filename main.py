@@ -93,6 +93,29 @@ def _publish_audit_checkpoint():
         return False
 
 
+def _telegram_listener_loop(state):
+    """Poll Telegram independently so long market scans cannot delay button callbacks."""
+    offset = 0
+    try:
+        from services.telegram import _post
+        _post("deleteWebhook", data={"drop_pending_updates": "false"})
+        send_startup_prompt(state)
+    except Exception:
+        LOG.exception("Telegram listener startup failed; polling will retry")
+    last_selection = dict(state.get("selection") or {})
+    while RUNNING:
+        try:
+            offset = poll_once(offset, state, save_state)
+            current_selection = dict(state.get("selection") or {})
+            if current_selection != last_selection:
+                save_state(state)
+                _publish_audit_checkpoint()
+                last_selection = current_selection
+        except Exception:
+            LOG.exception("Telegram listener polling failed; retrying independently of scans")
+            time.sleep(2)
+
+
 def _utc_ms():
     return int(time.time() * 1000)
 
@@ -169,28 +192,18 @@ def main():
     if not os.getenv("TELEGRAM_BOT_TOKEN") or not os.getenv("TELEGRAM_CHAT_ID"):
         raise RuntimeError("Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in repository Actions secrets")
     state = load_state()
-    try:
-        send_startup_prompt(state)
-    except Exception:
-        LOG.exception("Could not send Telegram startup controls; polling will continue")
-    offset = 0
+    listener = threading.Thread(
+        target=_telegram_listener_loop,
+        args=(state,),
+        name="telegram-listener",
+        daemon=True,
+    )
+    listener.start()
+    LOG.info("Dedicated Telegram listener started; scan loop is independent")
     started = time.monotonic()
     next_scan = 0.0
     next_audit_publish = time.monotonic() + AUDIT_PUBLISH_SECONDS
     while RUNNING and time.monotonic() - started < MAX_RUNTIME:
-        previous_selection = dict(state.get("selection") or {})
-        try:
-            offset = poll_once(offset, state, save_state)
-            current_selection = dict(state.get("selection") or {})
-            if current_selection != previous_selection:
-                # Selection/removal must survive a runner restart immediately,
-                # not wait for the periodic audit checkpoint.
-                save_state(state)
-                _publish_audit_checkpoint()
-                next_audit_publish = time.monotonic() + AUDIT_PUBLISH_SECONDS
-        except Exception:
-            LOG.exception("Telegram polling failed; retrying")
-            time.sleep(3)
         now = time.monotonic()
         if now >= next_scan:
             selection = dict(state.get("selection") or {})
@@ -210,10 +223,11 @@ def main():
             _record_cycle_finish(state, cycle_error)
             save_state(state)
             LOG.info("AUDIT_CYCLE %s", json.dumps(state["last_cycle"], ensure_ascii=False, sort_keys=True))
-            next_scan = now + SCAN_SECONDS
+            next_scan = time.monotonic() + SCAN_SECONDS
         if time.monotonic() >= next_audit_publish:
             _publish_audit_checkpoint()
             next_audit_publish = time.monotonic() + AUDIT_PUBLISH_SECONDS
+        time.sleep(0.25)
     LOG.info("Runtime window ended; state will be committed by GitHub Actions")
 
 
