@@ -118,6 +118,7 @@ def poll_once(offset, state, save_state):
                     _send_selection_button()
                     continue
                 state["selection_pending_symbol"] = symbol
+                state["selection"] = {}  # Stop the previous symbol immediately while the new timeframe is chosen.
                 save_state(state)
                 _show_timeframes(symbol, chat_id)
             elif data.startswith("tf:"):
