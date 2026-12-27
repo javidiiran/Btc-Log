@@ -131,7 +131,10 @@ def test_hourly_fatigue_reports_both_directions_for_selected_symbol(monkeypatch)
         lambda report, symbol, attach_button=False:
             sent.append((report, symbol, attach_button)) or {"ok": True},
     )
-    state = {"fatigue": {}}
+    state = {"fatigue": {}, "smc": {"latest_event": {"PF_ETHUSD": {
+        "direction": "BUY", "timeframe": "30m", "candle_time": 1_700_000_000_000,
+        "kind": "BOS",
+    }}}}
     selected_smc._run_hourly_fatigue_report(
         state, lambda current: None, threading.Lock(), "PF_ETHUSD"
     )
@@ -139,5 +142,37 @@ def test_hourly_fatigue_reports_both_directions_for_selected_symbol(monkeypatch)
     assert all(symbol == "PF_ETHUSD" for _, symbol, _ in sent)
     assert "صعودی (BUY)" in sent[0][0]
     assert "نزولی (SELL)" in sent[1][0]
+    assert "آخرین شکست SMC: BUY در 30m" in sent[0][0]
     assert state["fatigue"]["PF_ETHUSD:bullish"]["status"] == "blocked"
     assert state["fatigue"]["PF_ETHUSD:bearish"]["status"] == "caution"
+
+
+def test_other_monitor_status_is_included_in_smc_report():
+    state = {"fatigue": {
+        "PF_ETHUSD:bullish": {"status": "blocked", "candle_time": 1700000000000},
+        "PF_ETHUSD:bearish": {"status": "healthy", "candle_time": 1700000000000},
+    }}
+    lines = selected_smc._latest_other_status_lines(state, "PF_ETHUSD", "smc")
+    joined = "\n".join(lines)
+    assert "خستگی صعودی BUY: blocked" in joined
+    assert "خستگی نزولی SELL: healthy" in joined
+
+
+def test_same_fatigue_status_on_new_candle_does_not_repeat_alert(monkeypatch):
+    import threading
+    candles = [{"time": 1900000, "close": 101.0}]
+    monkeypatch.setattr(selected_smc, "get_candles",
+                        lambda symbol, timeframe, **kwargs: candles)
+    monkeypatch.setattr(selected_smc, "evaluate_hourly_fatigue",
+                        lambda rows, direction: {"status": "blocked", "score": 70})
+    sent = []
+    monkeypatch.setattr(selected_smc, "_send_report",
+                        lambda *args, **kwargs: sent.append(args) or {"ok": True})
+    state = {"fatigue": {
+        "PF_ETHUSD:bullish": {"status": "blocked", "candle_time": 1800000},
+        "PF_ETHUSD:bearish": {"status": "blocked", "candle_time": 1800000},
+    }}
+    selected_smc._run_hourly_fatigue_report(
+        state, lambda current: None, threading.Lock(), "PF_ETHUSD"
+    )
+    assert sent == []
