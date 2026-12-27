@@ -57,9 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for status in in_progress queued; do
-            gh run list --repo ${{ github.repository }} --status "$status" --limit 100 --json databaseId,workflowName \\
-              --jq '.[] | select(.workflowName != "Alarm Coin - Selected SMC Monitor") | .databaseId' \\
-              | while read -r run_id; do
+            gh run list --repo ${{ github.repository }} --status "$status" --limit 100 --json databaseId,workflowName --jq '.[] | select(.workflowName != "Alarm Coin - Selected SMC Monitor") | .databaseId' | while read -r run_id; do
                   [ -z "$run_id" ] || gh run cancel "$run_id" --repo ${{ github.repository }} || true
                 done
           done
