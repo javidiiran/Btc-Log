@@ -15,10 +15,10 @@ def test_scan_uses_only_selected_symbol_and_selected_timeframe(monkeypatch):
     monkeypatch.setattr(selected_smc, "_run_hourly_fatigue_report", lambda *args: {})
     sent = []
     monkeypatch.setattr(selected_smc, "_send_report", lambda report, symbol, attach_button=True: sent.append((report, symbol, attach_button)) or {"ok": True})
-    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "30m"}, "smc": {"last_alerted_event": {}}}
+    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "1h"}, "smc": {"last_alerted_event": {}}}
     selected_smc.scan_selected(state, lambda s: None, threading.RLock())
-    assert captured == {"symbol": "PF_ETHUSD", "lookback": 1, "timeframe": "30m"}
-    assert selected_smc.source_smc.TF == "30m"
+    assert captured == {"symbol": "PF_ETHUSD", "lookback": 1, "timeframe": "1h"}
+    assert selected_smc.source_smc.TF == "1h"
     assert sent == [("report", "PF_ETHUSD", True)]
 
 
@@ -31,8 +31,8 @@ def test_duplicate_event_is_not_sent_twice(monkeypatch):
     monkeypatch.setattr(selected_smc, "_run_hourly_fatigue_report", lambda *args: {})
     sent = []
     monkeypatch.setattr(selected_smc, "_send_report", lambda report, symbol, attach_button=True: sent.append((report, symbol, attach_button)) or {"ok": True})
-    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "30m"},
-             "smc": {"last_alerted_event": {"PF_ETHUSD:30m": "PF_ETHUSD:30m:event-1"}}}
+    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "1h"},
+             "smc": {"last_alerted_event": {"PF_ETHUSD:1h": "PF_ETHUSD:1h:event-1"}}}
     assert selected_smc.scan_selected(state, lambda s: None, threading.RLock()) is False
     assert sent == []
 
