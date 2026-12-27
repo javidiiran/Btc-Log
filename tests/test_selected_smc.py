@@ -1,4 +1,5 @@
 import selected_smc
+import threading
 
 
 def test_scan_uses_only_selected_symbol_and_selected_timeframe(monkeypatch):
@@ -14,7 +15,7 @@ def test_scan_uses_only_selected_symbol_and_selected_timeframe(monkeypatch):
     sent = []
     monkeypatch.setattr(selected_smc, "send_message", sent.append)
     state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "15m"}, "smc": {"last_alerted_event": {}}}
-    selected_smc.scan_selected(state, lambda s: None, None)
+    selected_smc.scan_selected(state, lambda s: None, threading.RLock())
     assert captured == {"symbol": "PF_ETHUSD", "lookback": 1}
     assert selected_smc.source_smc.TF == "15m"
     assert sent == ["report"]
