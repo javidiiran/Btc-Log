@@ -140,6 +140,7 @@ def test_hourly_fatigue_reports_both_directions_for_selected_symbol(monkeypatch)
     )
     assert len(sent) == 2
     assert all(symbol == "PF_ETHUSD" for _, symbol, _ in sent)
+    assert all(attach_button is True for _, _, attach_button in sent)
     assert "صعودی (BUY)" in sent[0][0]
     assert "نزولی (SELL)" in sent[1][0]
     assert "آخرین شکست SMC: BUY در 30m" in sent[0][0]
