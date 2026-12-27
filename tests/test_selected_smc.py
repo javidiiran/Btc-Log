@@ -28,6 +28,7 @@ def test_duplicate_event_is_not_sent_twice(monkeypatch):
              "candle_time": 900000, "event_id": "event-1"}
     monkeypatch.setattr(selected_smc.source_smc, "_scan_symbol", lambda *a, **k: event)
     monkeypatch.setattr(selected_smc, "build_report", lambda *a, **k: "report")
+    monkeypatch.setattr(selected_smc, "_run_hourly_fatigue_report", lambda *args: {})
     sent = []
     monkeypatch.setattr(selected_smc, "_send_report", lambda report, symbol, attach_button=True: sent.append((report, symbol, attach_button)) or {"ok": True})
     state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "30m"},
