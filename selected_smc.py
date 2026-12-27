@@ -82,23 +82,20 @@ def _send_nexus_charts(symbol):
 
 
 def _send_report(text, symbol, attach_button=True):
-    """Deliver both canonical NEXUS charts before the associated text report.
+    """Send report text first, then the two canonical NEXUS charts.
 
-    A report is not considered delivered if either chart cannot be generated or
-    the Telegram media group fails. This lets the SMC event retry instead of
-    silently marking an image-less report as complete.
+    The image pair is always the selected asset chart followed by the BTC
+    chart. Both SMC-breakout and hourly-fatigue reports use this same path.
     """
-    _send_nexus_charts(symbol)
-    text = text + "\n\n🖼 دو تصویر NEXUS ارسال شد: ارز انتخابی و BTC."
     markup = {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}]]} if attach_button else None
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": text}
     if markup:
         payload["reply_markup"] = json.dumps(markup, ensure_ascii=False)
     result = _post("sendMessage", data=payload)
     if not isinstance(result, dict) or result.get("ok") is not True:
-        raise RuntimeError("Telegram did not confirm delivery of the NEXUS text report")
+        raise RuntimeError("Telegram did not confirm delivery of the report text")
+    _send_nexus_charts(symbol)
     return result
-
 
 def build_report(event, timeframe):
     symbol = event["symbol"]
@@ -153,57 +150,65 @@ def send_selection_report(symbol, timeframe):
 
 
 def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
-    """Evaluate the selected contract on closed 1H candles and report state changes."""
+    """Evaluate both directional fatigue states for the selected symbol only."""
     try:
         candles = get_candles(symbol, "1h", limit=240, closed_only=True)
     except Exception:
         LOG.exception("Hourly fatigue candle fetch failed for %s", symbol)
         candles = []
-    direction = "bullish"
-    if len(candles) >= 7:
-        direction = "bullish" if float(candles[-1]["close"]) >= float(candles[-7]["close"]) else "bearish"
-    result = evaluate_hourly_fatigue(candles, direction)
+
     fatigue_state = state.setdefault("fatigue", {})
-    key = symbol
-    previous = fatigue_state.get(key, {})
-    candle_time = int(candles[-1]["time"]) if candles else None
-    status = result.get("status", "unknown")
-    should_report = (
-        previous.get("status") != status
-        or (status in ("caution", "blocked", "unknown") and previous.get("candle_time") != candle_time)
-    )
-    if not should_report:
-        return result
+    results = {}
     labels = {
         "healthy": "🟢 خستگی مشاهده نشد",
         "caution": "🟡 نشانه‌های اولیه خستگی",
         "blocked": "🔴 خستگی شدید؛ جهت در معرض فرسودگی",
         "unknown": "⚪ وضعیت خستگی نامشخص؛ داده کافی/معتبر نیست",
     }
-    score = result.get("score")
-    score_text = str(score) if score is not None else "نامشخص"
-    lines = [
-        "⏱ گزارش خودکار خستگی NEXUS | تایم‌فریم ۱ ساعته",
-        f"ارز انتخاب‌شده: {symbol}",
-        f"جهت ارزیابی: {'صعودی' if direction == 'bullish' else 'نزولی'}",
-        f"وضعیت: {labels.get(status, status)}",
-        f"امتیاز خستگی: {score_text}/100",
-        f"گروه‌های شواهد فعال: {result.get('evidence_group_count', 0)}",
-        f"تأیید برگشت ساختاری: {'بله' if result.get('reversal_confirmed') else 'خیر'}",
-        f"RSI(14): {result.get('rsi14', 'نامشخص')}",
-        f"علت/دلیل: {result.get('reason') or 'شواهد همگرا برای خستگی شدید وجود ندارد'}",
-        f"آخرین کندل بسته‌شده ۱H: {_format_time(candle_time) if candle_time else 'نامشخص'}",
-        "مبنای محاسبه: همان الگوریتم directional_convergent_exhaustion_v5 در NEXUS SMC؛ فقط کندل‌های بسته‌شده.",
-    ]
-    send_message("\\n".join(lines))
-    with state_lock:
-        state.setdefault("fatigue", {})[key] = {
-            "status": status, "candle_time": candle_time,
-            "score": result.get("score"), "reported_at": int(time.time() * 1000),
-        }
-        save_state(state)
-    return result
+    candle_time = int(candles[-1]["time"]) if candles else None
 
+    # Bullish and bearish exhaustion are independent. Never infer one
+    # direction from the recent net return and skip the other direction.
+    for direction in ("bullish", "bearish"):
+        result = evaluate_hourly_fatigue(candles, direction)
+        results[direction] = result
+        key = f"{symbol}:{direction}"
+        previous = fatigue_state.get(key, {})
+        status = result.get("status", "unknown")
+        should_report = (
+            previous.get("status") != status
+            or (status in ("caution", "blocked", "unknown")
+                and previous.get("candle_time") != candle_time)
+        )
+        if not should_report:
+            continue
+
+        score = result.get("score")
+        score_text = str(score) if score is not None else "نامشخص"
+        direction_fa = "صعودی (BUY)" if direction == "bullish" else "نزولی (SELL)"
+        lines = [
+            "⏱ گزارش خودکار خستگی NEXUS | تایم‌فریم ۱ ساعته",
+            f"ارز انتخاب‌شده: {symbol}",
+            f"جهت ارزیابی خستگی: {direction_fa}",
+            f"وضعیت: {labels.get(status, status)}",
+            f"امتیاز خستگی: {score_text}/100",
+            f"گروه‌های شواهد فعال: {result.get('evidence_group_count', 0)}",
+            f"تأیید برگشت ساختاری: {'بله' if result.get('reversal_confirmed') else 'خیر'}",
+            f"RSI(14): {result.get('rsi14', 'نامشخص')}",
+            f"علت/دلیل: {result.get('reason') or 'شواهد همگرا برای خستگی شدید وجود ندارد'}",
+            f"آخرین کندل بسته‌شده ۱H: {_format_time(candle_time) if candle_time else 'نامشخص'}",
+            "مبنای محاسبه: الگوریتم directional_convergent_exhaustion_v5 در NEXUS SMC؛ فقط کندل‌های بسته‌شده.",
+            "تصاویر پیوست پس از گزارش: نمودار ارز انتخابی و نمودار BTC با قالب NEXUS SMC.",
+        ]
+        # Text is deliberately delivered first; the two NEXUS charts follow it.
+        _send_report("\\n".join(lines), symbol, attach_button=False)
+        with state_lock:
+            state.setdefault("fatigue", {})[key] = {
+                "status": status, "candle_time": candle_time,
+                "score": result.get("score"), "reported_at": int(time.time() * 1000),
+            }
+            save_state(state)
+    return results
 
 def scan_selected(state, save_state, state_lock):
     selection = state.get("selection") or {}
