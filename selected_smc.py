@@ -240,9 +240,43 @@ def build_latest_status_report(state):
 
     cycle = state.get("last_cycle", {})
     if cycle.get("symbol") == symbol and cycle.get("timeframe") == timeframe:
+        started = _format_time(cycle["started_at"]) if cycle.get("started_at") else "نامشخص"
         completed = _format_time(cycle["completed_at"]) if cycle.get("completed_at") else "چرخه هنوز کامل نشده"
-        lines.extend(["", f"زمان پایان آخرین چرخه ثبت‌شده: {completed}",
-                      f"وضعیت چرخه: {cycle.get('status', 'نامشخص')}"])
+        lines.extend([
+            "",
+            "🧾 جزئیات چرخه ذخیره‌شده",
+            f"شروع چرخه: {started}",
+            f"پایان چرخه: {completed}",
+            f"وضعیت چرخه: {cycle.get('status', 'نامشخص')}",
+        ])
+        cycle_smc = cycle.get("smc") or {}
+        if cycle_smc:
+            cycle_status = {
+                "no_break": "در این چرخه شکست تازه‌ای نبود",
+                "break_detected": "در این چرخه شکست شناسایی شد",
+            }.get(cycle_smc.get("status"), cycle_smc.get("status", "نامشخص"))
+            lines.append(f"نتیجه SMC همین چرخه: {cycle_status}")
+        cycle_event = cycle.get("latest_event") or {}
+        if cycle_event:
+            event_time = _format_time(cycle_event["candle_time"]) if cycle_event.get("candle_time") else "نامشخص"
+            lines.append(
+                f"آخرین شکست ثبت‌شده در snapshot چرخه: {cycle_event.get('direction', 'نامشخص')} "
+                f"| {cycle_event.get('timeframe', 'نامشخص')} | {event_time}"
+            )
+        validation = cycle.get("validation") or {}
+        if validation:
+            checks = (
+                ("خستگی BUY تازه", "fatigue_bullish_fresh"),
+                ("خستگی SELL تازه", "fatigue_bearish_fresh"),
+                ("SMC تازه", "smc_fresh"),
+                ("انتخاب بدون تغییر", "same_selection"),
+            )
+            lines.append("اعتبارسنجی چرخه: " + " | ".join(
+                f"{label}: {'✓' if validation.get(key) else '✗'}"
+                for label, key in checks
+            ))
+        if cycle.get("error"):
+            lines.append(f"خطای چرخه: {str(cycle['error'])[:500]}")
     return "\n".join(lines)
 
 
