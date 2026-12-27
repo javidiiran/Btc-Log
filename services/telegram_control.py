@@ -153,11 +153,11 @@ def poll_once(offset, state, save_state):
                 save_state(state)
                 _edit_control(
                     chat_id, message_id,
-                    f"✅ پایش فعال شد\nارز: {symbol}\nتایم‌فریم: {timeframe}\n"
-                    "فقط همین ارز و همین تایم‌فریم بررسی می‌شود.\n"
-                    "برای تغییر انتخاب، دکمه زیر را بزنید.",
-                    _selection_markup(),
+                    f"✅ انتخاب ثبت شد: {symbol} | {timeframe}\nگزارش وضعیت و تصاویر NEXUS در پیام بعدی ارسال می‌شود.",
+                    {"inline_keyboard": []},
                 )
+                from selected_smc import send_selection_report
+                send_selection_report(symbol, timeframe)
                 LOG.info("Selection changed from %s to %s", previous, state["selection"])
         except Exception:
             LOG.exception("Telegram selection callback failed")
