@@ -1,0 +1,49 @@
+import services.telegram_control as control
+
+
+def _callback(data, update_id=1):
+    return {
+        "update_id": update_id,
+        "callback_query": {
+            "id": "callback-1",
+            "data": data,
+            "message": {"message_id": 42, "chat": {"id": 123}},
+        },
+    }
+
+
+def test_remove_coin_clears_active_selection_and_saves(monkeypatch):
+    state = {
+        "selection": {"symbol": "PF_TAOUSD", "timeframe": "30m"},
+        "selection_pending_symbol": "PF_TAOUSD",
+    }
+    saved = []
+    edited = []
+    monkeypatch.setattr(control, "TELEGRAM_CHAT_ID", "123")
+    monkeypatch.setattr(control, "_get_updates", lambda offset: [_callback("remove_coin:PF_TAOUSD")])
+    monkeypatch.setattr(control, "_post", lambda *args, **kwargs: {"ok": True})
+    monkeypatch.setattr(control, "_edit_control",
+                        lambda chat, message, text, markup: edited.append((text, markup)))
+    offset = control.poll_once(0, state, lambda current: saved.append(dict(current)))
+
+    assert offset == 2
+    assert state["selection"] == {}
+    assert "selection_pending_symbol" not in state
+    assert saved and saved[-1]["selection"] == {}
+    assert "از چرخه اسکن و گزارش حذف شد" in edited[-1][0]
+
+
+def test_stale_remove_button_cannot_remove_different_active_coin(monkeypatch):
+    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "1h"}}
+    saved = []
+    edited = []
+    monkeypatch.setattr(control, "TELEGRAM_CHAT_ID", "123")
+    monkeypatch.setattr(control, "_get_updates", lambda offset: [_callback("remove_coin:PF_TAOUSD")])
+    monkeypatch.setattr(control, "_post", lambda *args, **kwargs: {"ok": True})
+    monkeypatch.setattr(control, "_edit_control",
+                        lambda chat, message, text, markup: edited.append((text, markup)))
+    control.poll_once(0, state, lambda current: saved.append(dict(current)))
+
+    assert state["selection"] == {"symbol": "PF_ETHUSD", "timeframe": "1h"}
+    assert saved == []
+    assert "دیگر انتخاب فعال نیست" in edited[-1][0]
