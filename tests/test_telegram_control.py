@@ -47,3 +47,21 @@ def test_stale_remove_button_cannot_remove_different_active_coin(monkeypatch):
     assert state["selection"] == {"symbol": "PF_ETHUSD", "timeframe": "1h"}
     assert saved == []
     assert "دیگر انتخاب فعال نیست" in edited[-1][0]
+
+
+def test_latest_status_callback_sends_manual_snapshot_without_scanning(monkeypatch):
+    import services.telegram_control as control
+    sent = []
+    monkeypatch.setattr(control, "_get_updates", lambda offset: [{
+        "update_id": 11,
+        "callback_query": {
+            "id": "cb-1",
+            "data": "latest_status",
+            "message": {"chat": {"id": control.TELEGRAM_CHAT_ID}, "message_id": 55},
+        },
+    }])
+    monkeypatch.setattr(control, "_post", lambda method, data=None, files=None: {"ok": True})
+    monkeypatch.setattr("selected_smc.send_latest_status_report", lambda state: sent.append(dict(state)))
+    state = {"selection": {"symbol": "PF_TAOUSD", "timeframe": "30m"}}
+    control.poll_once(0, state, lambda value: None)
+    assert sent == [state]
