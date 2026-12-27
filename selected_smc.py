@@ -83,18 +83,22 @@ def _send_nexus_charts(symbol):
 
 
 def _send_report(text, symbol, attach_button=True):
-    try:
-        _send_nexus_charts(symbol)
-        image_note = "دو تصویر NEXUS (ارز انتخابی و BTC) ارسال شد."
-    except Exception as exc:
-        LOG.exception("NEXUS chart delivery failed for %s", symbol)
-        image_note = f"⚠️ تولید/ارسال تصویر ناموفق بود: {type(exc).__name__}: {str(exc)[:180]}"
-    text = text + "\n\n" + image_note
+    """Deliver both canonical NEXUS charts before the associated text report.
+
+    A report is not considered delivered if either chart cannot be generated or
+    the Telegram media group fails. This lets the SMC event retry instead of
+    silently marking an image-less report as complete.
+    """
+    _send_nexus_charts(symbol)
+    text = text + "\n\n🖼 دو تصویر NEXUS ارسال شد: ارز انتخابی و BTC."
     markup = {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}]]} if attach_button else None
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": text}
     if markup:
         payload["reply_markup"] = json.dumps(markup, ensure_ascii=False)
-    return _post("sendMessage", data=payload)
+    result = _post("sendMessage", data=payload)
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        raise RuntimeError("Telegram did not confirm delivery of the NEXUS text report")
+    return result
 
 
 def build_report(event, timeframe):
