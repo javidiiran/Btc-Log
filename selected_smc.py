@@ -89,7 +89,7 @@ def _send_report(text, symbol, attach_button=True):
     except Exception as exc:
         LOG.exception("NEXUS chart delivery failed for %s", symbol)
         image_note = f"⚠️ تولید/ارسال تصویر ناموفق بود: {type(exc).__name__}: {str(exc)[:180]}"
-    text = text + "\\n\\n" + image_note
+    text = text + "\n\n" + image_note
     markup = {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}]]} if attach_button else None
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": text}
     if markup:
@@ -121,7 +121,7 @@ def build_report(event, timeframe):
         "ریت تکنیکال و MACD صرفاً اطلاعات تکمیلی هستند و در منطق تشخیص شکست دخالت ندارند.",
         "منبع تشخیص: موتور SMC اسکنر ۱؛ فقط کندل‌های بسته‌شده.",
     ]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def send_selection_report(symbol, timeframe):
@@ -145,7 +145,7 @@ def send_selection_report(symbol, timeframe):
         "",
         "پایش شکست SMC فقط روی همین ارز و تایم‌فریم انجام می‌شود.",
     ]
-    return _send_report("\\n".join(lines), symbol, attach_button=True)
+    return _send_report("\n".join(lines), symbol, attach_button=True)
 
 
 def scan_selected(state, save_state, state_lock):
