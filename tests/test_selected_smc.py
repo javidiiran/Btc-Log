@@ -210,3 +210,42 @@ def test_latest_status_report_labels_both_hourly_fatigue_directions():
     report = selected_smc.build_latest_status_report(state)
     assert "خستگی صعودی BUY: caution" in report
     assert "خستگی نزولی SELL: healthy" in report
+
+
+
+def test_latest_status_report_includes_saved_cycle_validation_and_event():
+    state = {
+        "selection": {"symbol": "PF_ETHUSD", "timeframe": "15m"},
+        "smc": {
+            "latest_event": {
+                "PF_ETHUSD:15m": {
+                    "symbol": "PF_ETHUSD", "direction": "SELL", "timeframe": "15m",
+                    "candle_time": 1_700_000_000_000, "kind": "swing", "event_id": "evt-cycle",
+                }
+            },
+            "monitor_status": {
+                "symbol": "PF_ETHUSD", "timeframe": "15m",
+                "status": "break_detected", "checked_at": 1_700_000_100_000,
+            },
+        },
+        "fatigue": {
+            "PF_ETHUSD:bullish": {"status": "healthy", "score": 0, "checked_at": 1_700_000_100_000},
+            "PF_ETHUSD:bearish": {"status": "caution", "score": 35, "checked_at": 1_700_000_100_000},
+        },
+        "last_cycle": {
+            "symbol": "PF_ETHUSD", "timeframe": "15m", "status": "verified",
+            "started_at": 1_700_000_000_000, "completed_at": 1_700_000_100_000,
+            "smc": {"symbol": "PF_ETHUSD", "timeframe": "15m", "status": "break_detected"},
+            "latest_event": {"direction": "SELL", "timeframe": "15m", "candle_time": 1_700_000_000_000},
+            "validation": {
+                "fatigue_bullish_fresh": True, "fatigue_bearish_fresh": True,
+                "smc_fresh": True, "same_selection": True,
+            },
+        },
+    }
+    report = selected_smc.build_latest_status_report(state)
+    assert "جزئیات چرخه ذخیره‌شده" in report
+    assert "وضعیت چرخه: verified" in report
+    assert "آخرین شکست ثبت‌شده در snapshot چرخه: SELL" in report
+    assert "خستگی BUY تازه: ✓" in report
+    assert "SMC تازه: ✓" in report
