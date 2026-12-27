@@ -22,7 +22,13 @@ from fatigue_guard import evaluate_hourly_fatigue
 LOG = logging.getLogger("alarm_coin.selected_smc")
 TIMEFRAMES = ("5m", "15m", "30m", "1h", "4h", "1d")
 TF_INTERVAL_MS = {
+    "5m": 300_000,
+    "15m": 900_000,
+    "30m": 1_800_000,
     "1h": 3_600_000,
+    "4h": 14_400_000,
+    "12h": 43_200_000,
+    "1d": 86_400_000,
 }
 
 
@@ -33,16 +39,17 @@ def _format_time(timestamp):
     return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
-def _selection_matches(state, symbol, timeframe="1h"):
+def _selection_matches(state, symbol, timeframe=None):
+    """Match the selected symbol, and optionally its SMC timeframe.
+
+    Hourly fatigue intentionally omits timeframe because it is always 1H,
+    independently of the timeframe selected for SMC.
+    """
     selection = state.get("selection") or {}
-    # A missing selection is allowed only for isolated unit use; the live
-    # monitor always has a complete selection before scanning.
     if not selection:
         return True
-    return (
-        str(selection.get("symbol", "")).upper() == str(symbol).upper()
-        and selection.get("timeframe") == timeframe
-    )
+    matches_symbol = str(selection.get("symbol", "")).upper() == str(symbol).upper()
+    return matches_symbol and (timeframe is None or selection.get("timeframe") == timeframe)
 
 
 def _rating_circle(value):
@@ -113,23 +120,34 @@ def _send_report(text, symbol, attach_button=True):
     return result
 
 def _latest_other_status_lines(state, symbol, report_kind):
-    lines = ["", "ℹ️ آخرین وضعیت پایش دیگر (مستقل):"]
+    lines = ["", "ℹ️ آخرین وضعیت موتور مستقل دیگر:"]
     if report_kind == "smc":
         fatigue = state.get("fatigue", {})
         for direction, label in (("bullish", "خستگی صعودی BUY"), ("bearish", "خستگی نزولی SELL")):
             item = fatigue.get(f"{symbol}:{direction}")
             if item:
                 stamp = _format_time(item["candle_time"]) if item.get("candle_time") else "نامشخص"
-                lines.append(f"{label}: {item.get('status', 'unknown')} | زمان بررسی: {stamp}")
+                checked = _format_time(item["checked_at"]) if item.get("checked_at") else stamp
+                score = item.get("score")
+                score_text = f" | امتیاز: {score}/100" if score is not None else ""
+                lines.append(f"{label}: {item.get('status', 'unknown')}{score_text} | آخرین بررسی: {checked}")
             else:
                 lines.append(f"{label}: هنوز ارزیابی/ثبت نشده")
     else:
+        monitor = state.get("smc", {}).get("monitor_status", {})
+        if monitor:
+            checked = _format_time(monitor["checked_at"]) if monitor.get("checked_at") else "نامشخص"
+            label = {"no_break": "فعال؛ در آخرین بررسی شکست جدیدی نبود",
+                     "break_detected": "فعال؛ شکست شناسایی شد"}.get(monitor.get("status"), monitor.get("status", "نامشخص"))
+            lines.extend([f"وضعیت آخرین اسکن SMC ({monitor.get('timeframe', '؟')}): {label}",
+                          f"زمان آخرین بررسی: {checked}"])
+        else:
+            lines.append("وضعیت اسکن SMC هنوز ثبت نشده است.")
         event = state.get("smc", {}).get("latest_event", {}).get(symbol)
         if event:
             stamp = _format_time(event["candle_time"]) if event.get("candle_time") else "نامشخص"
-            lines.extend([f"آخرین شکست SMC: {event.get('direction')} در {event.get('timeframe')}", f"زمان آخرین شکست: {stamp}", f"نوع ساختار: {event.get('kind', 'نامشخص')}"])
-        else:
-            lines.append("هنوز شکست SMC ثبت‌شده‌ای برای این ارز وجود ندارد.")
+            lines.extend([f"آخرین شکست ثبت‌شده: {event.get('direction')} در {event.get('timeframe')}",
+                          f"زمان کندل شکست: {stamp}", f"نوع ساختار: {event.get('kind', 'نامشخص')}"])
     return lines
 
 def build_report(event, timeframe, state=None):
@@ -229,13 +247,14 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
             and not (first_observation and status == "healthy")
         )
         if not should_report:
-            if first_observation:
-                with state_lock:
-                    state.setdefault("fatigue", {})[key] = {
-                        "status": status, "candle_time": candle_time,
-                        "score": result.get("score"), "reported_at": None,
-                    }
-                    save_state(state)
+            with state_lock:
+                state.setdefault("fatigue", {})[key] = {
+                    "status": status, "candle_time": candle_time,
+                    "score": result.get("score"),
+                    "reported_at": previous.get("reported_at"),
+                    "checked_at": int(time.time() * 1000),
+                }
+                save_state(state)
             continue
 
         score = result.get("score")
@@ -262,6 +281,7 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
             state.setdefault("fatigue", {})[key] = {
                 "status": status, "candle_time": candle_time,
                 "score": result.get("score"), "reported_at": int(time.time() * 1000),
+                "checked_at": int(time.time() * 1000),
             }
             save_state(state)
     return results
@@ -270,13 +290,14 @@ def scan_selected(state, save_state, state_lock):
     selection = state.get("selection") or {}
     symbol = str(selection.get("symbol", "")).upper()
     timeframe = selection.get("timeframe")
-    if not symbol or timeframe != "1h":
+    if not symbol or timeframe not in TF_INTERVAL_MS:
         return False
 
+    # Engine 1: hourly fatigue always evaluates this selected symbol on 1H,
+    # regardless of the timeframe selected for the independent SMC engine.
     _run_hourly_fatigue_report(state, save_state, state_lock, symbol)
 
-    # The SMC algorithm itself is retained verbatim. These module-level
-    # settings select the candle interval consumed by its existing functions.
+    # Engine 2: SMC evaluates only the selected symbol and selected timeframe.
     previous_tf = source_smc.TF
     previous_interval = source_smc.INTERVAL_MS
     source_smc.TF = timeframe
@@ -287,7 +308,14 @@ def scan_selected(state, save_state, state_lock):
     finally:
         source_smc.TF = previous_tf
         source_smc.INTERVAL_MS = previous_interval
+    checked_at = int(time.time() * 1000)
     if not event:
+        with state_lock:
+            state.setdefault("smc", {})["monitor_status"] = {
+                "symbol": symbol, "timeframe": timeframe,
+                "status": "no_break", "checked_at": checked_at,
+            }
+            save_state(state)
         return False
     event_symbol = str(event.get("symbol", "")).upper()
     if event_symbol != symbol:
@@ -301,6 +329,12 @@ def scan_selected(state, save_state, state_lock):
 
     event_key = f"{symbol}:{timeframe}:{event['event_id']}"
     smc_state = state.setdefault("smc", {})
+    with state_lock:
+        smc_state["monitor_status"] = {
+            "symbol": symbol, "timeframe": timeframe,
+            "status": "break_detected", "checked_at": checked_at,
+        }
+        save_state(state)
     last_alerted = smc_state.setdefault("last_alerted_event", {})
     if last_alerted.get(f"{symbol}:{timeframe}") == event_key:
         LOG.info("Duplicate SMC event suppressed: %s", event_key)
