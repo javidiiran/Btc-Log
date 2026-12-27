@@ -9,7 +9,7 @@ from services.telegram import _post
 
 LOG = logging.getLogger("alarm_coin.telegram_control")
 API = "https://api.telegram.org"
-TIMEFRAMES = ("15m", "30m", "1h")
+TIMEFRAMES = ("30m",)
 PAGE_SIZE = 24
 
 
@@ -75,7 +75,7 @@ def _show_coins(page=0, chat_id=None, message_id=None):
 
 def _show_timeframes(symbol, chat_id=None, message_id=None):
     rows = [[{"text": tf, "callback_data": f"tf:{symbol}:{tf}"} for tf in TIMEFRAMES]]
-    text = f"ارز انتخاب‌شده: {symbol}\nحالا تایم‌فریم پایش SMC را انتخاب کنید:"
+    text = f"ارز انتخاب‌شده: {symbol}\nپایش شکست SMC به‌صورت ثابت روی ۳۰ دقیقه انجام می‌شود؛ برای ادامه ۳۰m را انتخاب کنید:"
     markup = {"inline_keyboard": rows}
     if message_id:
         _edit_control(chat_id, message_id, text, markup)
@@ -153,7 +153,7 @@ def poll_once(offset, state, save_state):
                 save_state(state)
                 _edit_control(
                     chat_id, message_id,
-                    f"✅ انتخاب ثبت شد: {symbol} | {timeframe}\nگزارش وضعیت و تصاویر NEXUS در پیام بعدی ارسال می‌شود.",
+                    f"✅ انتخاب ثبت شد: {symbol} | {timeframe}\nگزارش شکست SMC نیم‌ساعته و گزارش مستقل خستگی یک‌ساعته از این پس فعال است.",
                     {"inline_keyboard": []},
                 )
                 from selected_smc import send_selection_report
