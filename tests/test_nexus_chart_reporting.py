@@ -131,7 +131,7 @@ def test_hourly_fatigue_reports_both_directions_for_selected_symbol(monkeypatch)
         lambda report, symbol, attach_button=False:
             sent.append((report, symbol, attach_button)) or {"ok": True},
     )
-    state = {"fatigue": {}, "smc": {"latest_event": {"PF_ETHUSD": {
+    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "30m"}, "fatigue": {}, "smc": {"latest_event": {"PF_ETHUSD": {
         "direction": "BUY", "timeframe": "30m", "candle_time": 1_700_000_000_000,
         "kind": "BOS",
     }}}}
