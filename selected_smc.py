@@ -22,7 +22,7 @@ from fatigue_guard import evaluate_hourly_fatigue
 LOG = logging.getLogger("alarm_coin.selected_smc")
 TIMEFRAMES = ("5m", "15m", "30m", "1h", "4h", "1d")
 TF_INTERVAL_MS = {
-    "30m": 1_800_000,
+    "1h": 3_600_000,
 }
 
 
@@ -33,7 +33,7 @@ def _format_time(timestamp):
     return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
-def _selection_matches(state, symbol, timeframe="30m"):
+def _selection_matches(state, symbol, timeframe="1h"):
     selection = state.get("selection") or {}
     # A missing selection is allowed only for isolated unit use; the live
     # monitor always has a complete selection before scanning.
@@ -270,7 +270,7 @@ def scan_selected(state, save_state, state_lock):
     selection = state.get("selection") or {}
     symbol = str(selection.get("symbol", "")).upper()
     timeframe = selection.get("timeframe")
-    if not symbol or timeframe != "30m":
+    if not symbol or timeframe != "1h":
         return False
 
     _run_hourly_fatigue_report(state, save_state, state_lock, symbol)
