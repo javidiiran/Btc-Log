@@ -53,7 +53,7 @@ def test_nexus_rating_classification_and_circle_mapping():
 
 
 
-def test_report_sends_both_charts_before_text_and_attaches_coin_button(monkeypatch):
+def test_report_sends_text_before_both_charts_and_attaches_coin_button(monkeypatch):
     delivered = []
     monkeypatch.setattr(selected_smc, "_send_nexus_charts",
                         lambda symbol: delivered.append(("charts", symbol)))
@@ -61,11 +61,10 @@ def test_report_sends_both_charts_before_text_and_attaches_coin_button(monkeypat
                         lambda method, data: delivered.append((method, data)) or {"ok": True})
     result = selected_smc._send_report("report body", "PF_ETHUSD", attach_button=True)
     assert result == {"ok": True}
-    assert delivered[0] == ("charts", "PF_ETHUSD")
-    assert delivered[1][0] == "sendMessage"
-    assert "دو تصویر NEXUS ارسال شد" in delivered[1][1]["text"]
-    assert "انتخاب ارز" in delivered[1][1]["reply_markup"]
-
+    assert delivered[0][0] == "sendMessage"
+    assert delivered[0][1]["text"] == "report body"
+    assert delivered[1] == ("charts", "PF_ETHUSD")
+    assert "انتخاب ارز" in delivered[0][1]["reply_markup"]
 
 def test_report_is_not_marked_delivered_when_chart_generation_fails(monkeypatch):
     sent = []
