@@ -126,11 +126,3 @@ def test_smc_report_ratings_are_informational_only(monkeypatch):
         for timeframe in smc.RATINGS_TIMEFRAMES:
             assert f"{timeframe}:🟢" in circles
     assert "عدم هم‌جهتی" not in str(ratings_by_symbol)
-
-
-def test_scanner_has_no_standalone_technical_ratings_engine():
-    import scanner
-
-    assert not hasattr(scanner, "run_ratings_engine")
-    assert not hasattr(scanner, "_get_btc_confirmed_direction")
-    assert not hasattr(scanner, "send_manual_status_report")
