@@ -1,1 +1,31 @@
-{"version":1,"selection":{},"smc":{"last_alerted_event":{},"last_alerted_at":{}}}
+{
+  "version": 1,
+  "selection": {
+    "symbol": "PF_TAOUSD",
+    "timeframe": "30m"
+  },
+  "smc": {
+    "last_alerted_event": {},
+    "last_alerted_at": {}
+  },
+  "fatigue": {},
+  "last_cycle": {
+    "status": "idle_no_selection",
+    "started_at": 1798386699516,
+    "completed_at": 1798386699517,
+    "symbol": null,
+    "timeframe": null,
+    "workflow_run_id": "52132662530",
+    "commit_sha": "94d22b5a5054f5d280502c105ced24ccae7d9cfa",
+    "fatigue": {},
+    "smc": {},
+    "error": null,
+    "current_selection": {},
+    "validation": {
+      "fatigue_bullish_fresh": false,
+      "fatigue_bearish_fresh": false,
+      "smc_fresh": false,
+      "same_selection": true
+    }
+  }
+}
