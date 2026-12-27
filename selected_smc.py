@@ -243,7 +243,7 @@ def build_latest_status_report(state):
         completed = _format_time(cycle["completed_at"]) if cycle.get("completed_at") else "چرخه هنوز کامل نشده"
         lines.extend(["", f"زمان پایان آخرین چرخه ثبت‌شده: {completed}",
                       f"وضعیت چرخه: {cycle.get('status', 'نامشخص')}"])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def send_latest_status_report(state):
