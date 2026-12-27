@@ -113,6 +113,7 @@ def _send_report(text, symbol, attach_button=True):
     if attach_button:
         markup["inline_keyboard"].append([{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}])
     markup["inline_keyboard"].append([{"text": "🗑 حذف ارز از چرخه اسکن", "callback_data": f"remove_coin:{symbol}"}])
+    markup["inline_keyboard"].append([{"text": "📋 آخرین وضعیت", "callback_data": "latest_status"}])
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": text}
     if markup:
         payload["reply_markup"] = json.dumps(markup, ensure_ascii=False)
@@ -180,6 +181,83 @@ def build_report(event, timeframe, state=None):
     if state is not None:
         lines.extend(_latest_other_status_lines(state, symbol, "smc"))
     return "\n".join(lines)
+
+
+def build_latest_status_report(state):
+    """Build a manual report exclusively from the most recently stored scan state."""
+    selection = state.get("selection") or {}
+    symbol = str(selection.get("symbol", "")).upper()
+    timeframe = selection.get("timeframe")
+    if not symbol or not timeframe:
+        return "⏸️ هیچ ارزی برای پایش انتخاب نشده است."
+
+    lines = [
+        "📋 آخرین وضعیت ثبت‌شده | گزارش دستی",
+        f"ارز: {symbol}",
+        "این گزارش فقط از داده‌های ذخیره‌شده تهیه شده؛ اسکن جدیدی اجرا نشده است.",
+        "",
+        "📦 شکست SMC نیم‌ساعته (30m)",
+    ]
+    monitor = state.get("smc", {}).get("monitor_status", {})
+    if monitor.get("symbol") == symbol and monitor.get("timeframe") == "30m":
+        checked = _format_time(monitor["checked_at"]) if monitor.get("checked_at") else "نامشخص"
+        status = {
+            "no_break": "در آخرین بررسی شکست جدیدی ثبت نشد",
+            "break_detected": "شکست شناسایی شده است",
+        }.get(monitor.get("status"), monitor.get("status", "نامشخص"))
+        lines.extend([f"وضعیت آخرین بررسی: {status}", f"زمان بررسی: {checked}"])
+    else:
+        scanned_tf = monitor.get("timeframe") if monitor.get("symbol") == symbol else None
+        if scanned_tf:
+            lines.append(f"آخرین وضعیت موجود مربوط به {scanned_tf} است؛ هنوز نتیجه‌ای برای SMC نیم‌ساعته ثبت نشده.")
+        else:
+            lines.append("هنوز نتیجه‌ای از اسکن SMC نیم‌ساعته برای این ارز ذخیره نشده.")
+
+    event = state.get("smc", {}).get("latest_event", {}).get(symbol)
+    if event and event.get("timeframe") == "30m":
+        stamp = _format_time(event["candle_time"]) if event.get("candle_time") else "نامشخص"
+        lines.extend([
+            f"آخرین شکست ثبت‌شده: {event.get('direction', 'نامشخص')}",
+            f"زمان کندل شکست: {stamp}",
+            f"نوع ساختار: {event.get('kind', 'نامشخص')}",
+        ])
+    else:
+        lines.append("رویداد شکست 30m ذخیره‌شده‌ای برای نمایش وجود ندارد.")
+
+    lines.extend(["", "⏱️ خستگی یک‌ساعته (1H)"])
+    fatigue = state.get("fatigue", {})
+    for direction, label in (("bullish", "صعودی BUY"), ("bearish", "نزولی SELL")):
+        item = fatigue.get(f"{symbol}:{direction}")
+        if not item:
+            lines.append(f"{label}: هنوز داده‌ای ثبت نشده است.")
+            continue
+        checked = _format_time(item["checked_at"]) if item.get("checked_at") else "نامشخص"
+        candle = _format_time(item["candle_time"]) if item.get("candle_time") else "نامشخص"
+        score = item.get("score")
+        score_text = f" | امتیاز: {score}/100" if score is not None else ""
+        lines.append(f"{label}: {item.get('status', 'نامشخص')}{score_text}")
+        lines.append(f"آخرین بررسی: {checked} | کندل مبنا: {candle}")
+
+    return "\\n".join(lines)
+
+
+def send_latest_status_report(state):
+    """Send a manual snapshot without fetching market data or starting a scan."""
+    symbol = str((state.get("selection") or {}).get("symbol", "")).upper()
+    report = build_latest_status_report(state)
+    markup = {"inline_keyboard": []}
+    if symbol:
+        markup["inline_keyboard"].append([{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}])
+        markup["inline_keyboard"].append([{"text": "🗑 حذف ارز از چرخه اسکن", "callback_data": f"remove_coin:{symbol}"}])
+    markup["inline_keyboard"].append([{"text": "📋 آخرین وضعیت", "callback_data": "latest_status"}])
+    result = _post("sendMessage", data={
+        "chat_id": TELEGRAM_CHAT_ID,
+        "text": report,
+        "reply_markup": json.dumps(markup, ensure_ascii=False),
+    })
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        raise RuntimeError("Telegram did not confirm delivery of the latest status report")
+    return result
 
 
 def send_selection_report(symbol, timeframe):
