@@ -17,13 +17,12 @@ from services.market_data import get_candles
 from services.nexus_charts import render_asset_chart
 from services.telegram import send_message, send_media_group, _post
 import services.smc_breakout as source_smc
+from fatigue_guard import evaluate_hourly_fatigue
 
 LOG = logging.getLogger("alarm_coin.selected_smc")
 TIMEFRAMES = ("5m", "15m", "30m", "1h", "4h", "1d")
 TF_INTERVAL_MS = {
-    "15m": 900_000,
     "30m": 1_800_000,
-    "1h": 3_600_000,
 }
 
 
@@ -152,12 +151,68 @@ def send_selection_report(symbol, timeframe):
     return _send_report("\n".join(lines), symbol, attach_button=True)
 
 
+
+def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
+    """Evaluate the selected contract on closed 1H candles and report state changes."""
+    try:
+        candles = get_candles(symbol, "1h", limit=240, closed_only=True)
+    except Exception:
+        LOG.exception("Hourly fatigue candle fetch failed for %s", symbol)
+        candles = []
+    direction = "bullish"
+    if len(candles) >= 7:
+        direction = "bullish" if float(candles[-1]["close"]) >= float(candles[-7]["close"]) else "bearish"
+    result = evaluate_hourly_fatigue(candles, direction)
+    fatigue_state = state.setdefault("fatigue", {})
+    key = symbol
+    previous = fatigue_state.get(key, {})
+    candle_time = int(candles[-1]["time"]) if candles else None
+    status = result.get("status", "unknown")
+    should_report = (
+        previous.get("status") != status
+        or (status in ("caution", "blocked", "unknown") and previous.get("candle_time") != candle_time)
+    )
+    if not should_report:
+        return result
+    labels = {
+        "healthy": "🟢 خستگی مشاهده نشد",
+        "caution": "🟡 نشانه‌های اولیه خستگی",
+        "blocked": "🔴 خستگی شدید؛ جهت در معرض فرسودگی",
+        "unknown": "⚪ وضعیت خستگی نامشخص؛ داده کافی/معتبر نیست",
+    }
+    score = result.get("score")
+    score_text = str(score) if score is not None else "نامشخص"
+    lines = [
+        "⏱ گزارش خودکار خستگی NEXUS | تایم‌فریم ۱ ساعته",
+        f"ارز انتخاب‌شده: {symbol}",
+        f"جهت ارزیابی: {'صعودی' if direction == 'bullish' else 'نزولی'}",
+        f"وضعیت: {labels.get(status, status)}",
+        f"امتیاز خستگی: {score_text}/100",
+        f"گروه‌های شواهد فعال: {result.get('evidence_group_count', 0)}",
+        f"تأیید برگشت ساختاری: {'بله' if result.get('reversal_confirmed') else 'خیر'}",
+        f"RSI(14): {result.get('rsi14', 'نامشخص')}",
+        f"علت/دلیل: {result.get('reason') or 'شواهد همگرا برای خستگی شدید وجود ندارد'}",
+        f"آخرین کندل بسته‌شده ۱H: {_format_time(candle_time) if candle_time else 'نامشخص'}",
+        "مبنای محاسبه: همان الگوریتم directional_convergent_exhaustion_v5 در NEXUS SMC؛ فقط کندل‌های بسته‌شده.",
+    ]
+    send_message("\\n".join(lines))
+    with state_lock:
+        state.setdefault("fatigue", {})[key] = {
+            "status": status, "candle_time": candle_time,
+            "score": result.get("score"), "reported_at": int(time.time() * 1000),
+        }
+        save_state(state)
+    return result
+
+
 def scan_selected(state, save_state, state_lock):
     selection = state.get("selection") or {}
     symbol = str(selection.get("symbol", "")).upper()
     timeframe = selection.get("timeframe")
-    if not symbol or timeframe not in TF_INTERVAL_MS:
+    if not symbol or timeframe != "30m":
         return False
+
+    _run_hourly_fatigue_report(state, save_state, state_lock, symbol)
 
     # The SMC algorithm itself is retained verbatim. These module-level
     # settings select the candle interval consumed by its existing functions.
