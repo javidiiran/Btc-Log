@@ -1,17 +1,14 @@
 {
   "version": 1,
-  "selection": {
-    "symbol": "PF_TRXUSD",
-    "timeframe": "30m"
-  },
+  "selection": {},
   "smc": {
     "last_alerted_event": {},
     "last_alerted_at": {},
     "monitor_status": {
-      "symbol": "PF_TAOUSD",
+      "symbol": "PF_TRXUSD",
       "timeframe": "30m",
       "status": "no_break",
-      "checked_at": 1798387007442
+      "checked_at": 1798387192157
     }
   },
   "fatigue": {
@@ -30,25 +27,68 @@
       "reported_at": null,
       "checked_at": 1798387007008,
       "timeframe": "1h"
+    },
+    "PF_TRXUSD:bullish": {
+      "status": "healthy",
+      "candle_time": 1798380000000,
+      "score": 10,
+      "reported_at": null,
+      "checked_at": 1798387191729,
+      "timeframe": "1h"
+    },
+    "PF_TRXUSD:bearish": {
+      "status": "caution",
+      "candle_time": 1798380000000,
+      "score": 44,
+      "reported_at": 1798387131071,
+      "checked_at": 1798387191730,
+      "timeframe": "1h"
     }
   },
   "last_cycle": {
-    "status": "idle_no_selection",
-    "started_at": 1798387067482,
-    "completed_at": 1798387067483,
-    "symbol": null,
-    "timeframe": null,
+    "status": "verified",
+    "started_at": 1798387191516,
+    "completed_at": 1798387192158,
+    "symbol": "PF_TRXUSD",
+    "timeframe": "30m",
     "workflow_run_id": "52132662530",
     "commit_sha": "94d22b5a5054f5d280502c105ced24ccae7d9cfa",
-    "fatigue": {},
-    "smc": {},
+    "fatigue": {
+      "bullish": {
+        "status": "healthy",
+        "candle_time": 1798380000000,
+        "score": 10,
+        "reported_at": null,
+        "checked_at": 1798387191729,
+        "timeframe": "1h"
+      },
+      "bearish": {
+        "status": "caution",
+        "candle_time": 1798380000000,
+        "score": 44,
+        "reported_at": 1798387131071,
+        "checked_at": 1798387191730,
+        "timeframe": "1h"
+      }
+    },
+    "smc": {
+      "symbol": "PF_TRXUSD",
+      "timeframe": "30m",
+      "status": "no_break",
+      "checked_at": 1798387192157
+    },
     "error": null,
-    "current_selection": {},
+    "current_selection": {
+      "symbol": "PF_TRXUSD",
+      "timeframe": "30m"
+    },
+    "latest_event": {},
     "validation": {
-      "fatigue_bullish_fresh": false,
-      "fatigue_bearish_fresh": false,
-      "smc_fresh": false,
+      "fatigue_bullish_fresh": true,
+      "fatigue_bearish_fresh": true,
+      "smc_fresh": true,
       "same_selection": true
     }
-  }
+  },
+  "selection_pending_symbol": "PF_XAUTUSD"
 }
