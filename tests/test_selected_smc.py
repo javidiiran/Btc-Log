@@ -14,9 +14,9 @@ def test_scan_uses_only_selected_symbol_and_selected_timeframe(monkeypatch):
     monkeypatch.setattr(selected_smc, "build_report", lambda event, timeframe: "report")
     sent = []
     monkeypatch.setattr(selected_smc, "_send_report", lambda report, symbol, attach_button=True: sent.append((report, symbol, attach_button)) or {"ok": True})
-    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "15m"}, "smc": {"last_alerted_event": {}}}
+    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "30m"}, "smc": {"last_alerted_event": {}}}
     selected_smc.scan_selected(state, lambda s: None, threading.RLock())
-    assert captured == {"symbol": "PF_ETHUSD", "lookback": 1, "timeframe": "15m"}
+    assert captured == {"symbol": "PF_ETHUSD", "lookback": 1, "timeframe": "30m"}
     assert selected_smc.source_smc.TF == "30m"
     assert sent == [("report", "PF_ETHUSD", True)]
 
@@ -29,7 +29,29 @@ def test_duplicate_event_is_not_sent_twice(monkeypatch):
     monkeypatch.setattr(selected_smc, "build_report", lambda *a: "report")
     sent = []
     monkeypatch.setattr(selected_smc, "_send_report", lambda report, symbol, attach_button=True: sent.append((report, symbol, attach_button)) or {"ok": True})
-    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "15m"},
+    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "30m"},
              "smc": {"last_alerted_event": {"PF_ETHUSD:15m": "PF_ETHUSD:15m:event-1"}}}
     assert selected_smc.scan_selected(state, lambda s: None, None) is False
     assert sent == []
+
+
+def test_hourly_fatigue_report_is_sent_once_per_status_and_uses_closed_1h(monkeypatch):
+    rows = []
+    for i in range(100):
+        close = 100 + i * 0.5
+        previous = 100 + (i - 1) * 0.5 if i else close
+        rows.append({"time": i * 3_600_000, "open": previous,
+                     "high": max(previous, close) + 0.2,
+                     "low": min(previous, close) - 0.2,
+                     "close": close, "volume": 1000.0})
+    calls = []
+    monkeypatch.setattr(selected_smc, "get_candles",
+                        lambda symbol, timeframe, limit, closed_only: calls.append((symbol, timeframe, closed_only)) or rows)
+    monkeypatch.setattr(selected_smc, "send_message", lambda message: calls.append(message))
+    state = {"fatigue": {}}
+    lock = threading.RLock()
+    selected_smc._run_hourly_fatigue_report(state, lambda s: None, lock, "PF_ETHUSD")
+    selected_smc._run_hourly_fatigue_report(state, lambda s: None, lock, "PF_ETHUSD")
+    assert calls[0] == ("PF_ETHUSD", "1h", True)
+    assert sum(isinstance(item, str) for item in calls) == 1
+    assert state["fatigue"]["PF_ETHUSD"]["status"] == "healthy"
