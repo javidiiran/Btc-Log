@@ -26,7 +26,7 @@ MAX_RUNTIME = int(os.getenv("MAX_RUNTIME_SECONDS", str(5 * 60 * 60)))
 
 
 def _default_state():
-    return {"version": 1, "selection": {}, "smc": {"last_alerted_event": {}, "last_alerted_at": {}}}
+    return {"version": 1, "selection": {}, "smc": {"last_alerted_event": {}, "last_alerted_at": {}}, "fatigue": {}}
 
 
 def load_state():
@@ -40,6 +40,7 @@ def load_state():
         state.setdefault("smc", default["smc"])
         state["smc"].setdefault("last_alerted_event", {})
         state["smc"].setdefault("last_alerted_at", {})
+        state.setdefault("fatigue", {})
         return state
     except FileNotFoundError:
         return _default_state()
