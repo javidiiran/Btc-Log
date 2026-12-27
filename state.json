@@ -1,9 +1,6 @@
 {
   "version": 1,
-  "selection": {
-    "symbol": "PF_TAOUSD",
-    "timeframe": "30m"
-  },
+  "selection": {},
   "smc": {
     "last_alerted_event": {},
     "last_alerted_at": {},
@@ -11,7 +8,7 @@
       "symbol": "PF_TAOUSD",
       "timeframe": "30m",
       "status": "no_break",
-      "checked_at": 1798386764040
+      "checked_at": 1798387007442
     }
   },
   "fatigue": {
@@ -20,7 +17,7 @@
       "candle_time": 1798380000000,
       "score": 37,
       "reported_at": 1798386763619,
-      "checked_at": 1798386759747,
+      "checked_at": 1798387007007,
       "timeframe": "1h"
     },
     "PF_TAOUSD:bearish": {
@@ -28,53 +25,28 @@
       "candle_time": 1798380000000,
       "score": 27,
       "reported_at": null,
-      "checked_at": 1798386763620,
+      "checked_at": 1798387007008,
       "timeframe": "1h"
     }
   },
   "last_cycle": {
-    "status": "verified",
-    "started_at": 1798386759546,
-    "completed_at": 1798386764041,
-    "symbol": "PF_TAOUSD",
-    "timeframe": "30m",
+    "status": "idle_no_selection",
+    "started_at": 1798387067482,
+    "completed_at": 1798387067483,
+    "symbol": null,
+    "timeframe": null,
     "workflow_run_id": "52132662530",
     "commit_sha": "94d22b5a5054f5d280502c105ced24ccae7d9cfa",
-    "fatigue": {
-      "bullish": {
-        "status": "caution",
-        "candle_time": 1798380000000,
-        "score": 37,
-        "reported_at": 1798386763619,
-        "checked_at": 1798386759747,
-        "timeframe": "1h"
-      },
-      "bearish": {
-        "status": "healthy",
-        "candle_time": 1798380000000,
-        "score": 27,
-        "reported_at": null,
-        "checked_at": 1798386763620,
-        "timeframe": "1h"
-      }
-    },
-    "smc": {
-      "symbol": "PF_TAOUSD",
-      "timeframe": "30m",
-      "status": "no_break",
-      "checked_at": 1798386764040
-    },
+    "fatigue": {},
+    "smc": {},
     "error": null,
-    "current_selection": {
-      "symbol": "PF_TAOUSD",
-      "timeframe": "30m"
-    },
-    "latest_event": {},
+    "current_selection": {},
     "validation": {
-      "fatigue_bullish_fresh": true,
-      "fatigue_bearish_fresh": true,
-      "smc_fresh": true,
+      "fatigue_bullish_fresh": false,
+      "fatigue_bearish_fresh": false,
+      "smc_fresh": false,
       "same_selection": true
     }
-  }
+  },
+  "selection_pending_symbol": "PF_TRXUSD"
 }
