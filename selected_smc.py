@@ -97,7 +97,27 @@ def _send_report(text, symbol, attach_button=True):
     _send_nexus_charts(symbol)
     return result
 
-def build_report(event, timeframe):
+def _latest_other_status_lines(state, symbol, report_kind):
+    lines = ["", "ℹ️ آخرین وضعیت پایش دیگر (مستقل):"]
+    if report_kind == "smc":
+        fatigue = state.get("fatigue", {})
+        for direction, label in (("bullish", "خستگی صعودی BUY"), ("bearish", "خستگی نزولی SELL")):
+            item = fatigue.get(f"{symbol}:{direction}")
+            if item:
+                stamp = _format_time(item["candle_time"]) if item.get("candle_time") else "نامشخص"
+                lines.append(f"{label}: {item.get('status', 'unknown')} | زمان بررسی: {stamp}")
+            else:
+                lines.append(f"{label}: هنوز ارزیابی/ثبت نشده")
+    else:
+        event = state.get("smc", {}).get("latest_event", {}).get(symbol)
+        if event:
+            stamp = _format_time(event["candle_time"]) if event.get("candle_time") else "نامشخص"
+            lines.extend([f"آخرین شکست SMC: {event.get('direction')} در {event.get('timeframe')}", f"زمان آخرین شکست: {stamp}", f"نوع ساختار: {event.get('kind', 'نامشخص')}"])
+        else:
+            lines.append("هنوز شکست SMC ثبت‌شده‌ای برای این ارز وجود ندارد.")
+    return lines
+
+def build_report(event, timeframe, state=None):
     symbol = event["symbol"]
     _, _, rating_line, macd_line = _indicator_snapshot(symbol)
     direction = event["direction"]
@@ -121,6 +141,8 @@ def build_report(event, timeframe):
         "ریت تکنیکال و MACD صرفاً اطلاعات تکمیلی هستند و در منطق تشخیص شکست دخالت ندارند.",
         "منبع تشخیص: موتور SMC اسکنر ۱؛ فقط کندل‌های بسته‌شده.",
     ]
+    if state is not None:
+        lines.extend(_latest_other_status_lines(state, symbol, "smc"))
     return "\n".join(lines)
 
 
@@ -175,11 +197,7 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
         key = f"{symbol}:{direction}"
         previous = fatigue_state.get(key, {})
         status = result.get("status", "unknown")
-        should_report = (
-            previous.get("status") != status
-            or (status in ("caution", "blocked", "unknown")
-                and previous.get("candle_time") != candle_time)
-        )
+        should_report = previous.get("status") != status
         if not should_report:
             continue
 
@@ -200,6 +218,7 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
             "مبنای محاسبه: الگوریتم directional_convergent_exhaustion_v5 در NEXUS SMC؛ فقط کندل‌های بسته‌شده.",
             "تصاویر پیوست پس از گزارش: نمودار ارز انتخابی و نمودار BTC با قالب NEXUS SMC.",
         ]
+        lines.extend(_latest_other_status_lines(state, symbol, "fatigue"))
         # Text is deliberately delivered first; the two NEXUS charts follow it.
         _send_report("\n".join(lines), symbol, attach_button=False)
         with state_lock:
@@ -241,13 +260,17 @@ def scan_selected(state, save_state, state_lock):
         LOG.info("Duplicate SMC event suppressed: %s", event_key)
         return False
 
-    report = build_report(event, timeframe)
-    markup = {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}]]}
+    report = build_report(event, timeframe, state=state)
     _send_report(report, symbol, attach_button=True)
     with state_lock:
         smc_state = state.setdefault("smc", {})
         smc_state.setdefault("last_alerted_event", {})[f"{symbol}:{timeframe}"] = event_key
         smc_state.setdefault("last_alerted_at", {})[f"{symbol}:{timeframe}"] = int(time.time() * 1000)
+        smc_state.setdefault("latest_event", {})[symbol] = {
+            "direction": event["direction"], "timeframe": timeframe,
+            "candle_time": event["candle_time"], "kind": event.get("kind"),
+            "event_id": event["event_id"],
+        }
         save_state(state)
     LOG.info("Delivered SMC breakout report for %s %s (%s)", symbol, timeframe, event["direction"])
     return True
