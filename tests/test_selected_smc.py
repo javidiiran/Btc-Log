@@ -61,7 +61,7 @@ def test_hourly_fatigue_report_is_sent_once_per_status_and_uses_closed_1h(monkey
                             "rsi14": 65.0 if direction == "bullish" else 50.0,
                             "reason": "test_transition" if direction == "bullish" else None,
                         })
-    state = {"fatigue": {}}
+    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "1h"}, "fatigue": {}}
     lock = threading.RLock()
     selected_smc._run_hourly_fatigue_report(state, lambda s: None, lock, "PF_ETHUSD")
     first_count = len([item for item in calls if isinstance(item, tuple) and len(item) == 2])
