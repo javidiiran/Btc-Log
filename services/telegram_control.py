@@ -102,6 +102,19 @@ def _show_timeframes(symbol, chat_id=None, message_id=None):
                                    "reply_markup": json.dumps(markup, ensure_ascii=False)})
 
 
+def _run_background(target, *args, name):
+    """Run slow report rendering outside the long-poll callback loop."""
+    from threading import Thread
+
+    def runner():
+        try:
+            target(*args)
+        except Exception:
+            LOG.exception("Background Telegram action failed: %s", name)
+
+    Thread(target=runner, name=name, daemon=True).start()
+
+
 def _get_updates(offset):
     response = requests.get(
         f"{API}/bot{TELEGRAM_BOT_TOKEN}/getUpdates",
@@ -143,11 +156,9 @@ def poll_once(offset, state, save_state):
         try:
             if data == "latest_status":
                 from copy import deepcopy
-                from threading import Thread
                 from selected_smc import send_latest_status_report
                 snapshot = deepcopy(state)
-                Thread(target=send_latest_status_report, args=(snapshot,),
-                       name="telegram-latest-status", daemon=True).start()
+                _run_background(send_latest_status_report, snapshot, name="telegram-latest-status")
             elif data.startswith("choose_coin:"):
                 _show_coins(int(data.split(":", 1)[1]), chat_id, message_id)
             elif data.startswith("coin:"):
@@ -203,10 +214,9 @@ def poll_once(offset, state, save_state):
                     f"✅ انتخاب ثبت شد: {symbol} | SMC: {timeframe}\nخستگی مستقل: 1h\nهر گزارش، آخرین وضعیت موتور دیگر را نیز پیوست می‌کند.",
                     {"inline_keyboard": []},
                 )
-                from threading import Thread
                 from selected_smc import send_selection_report
-                Thread(target=send_selection_report, args=(symbol, timeframe),
-                       name="telegram-selection-report", daemon=True).start()
+                _run_background(send_selection_report, symbol, timeframe,
+                                 name="telegram-selection-report")
                 LOG.info("Selection changed from %s to %s", previous, state["selection"])
         except Exception:
             LOG.exception("Telegram selection callback failed")
