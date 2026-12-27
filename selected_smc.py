@@ -201,7 +201,7 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
             "تصاویر پیوست پس از گزارش: نمودار ارز انتخابی و نمودار BTC با قالب NEXUS SMC.",
         ]
         # Text is deliberately delivered first; the two NEXUS charts follow it.
-        _send_report("\\n".join(lines), symbol, attach_button=False)
+        _send_report("\n".join(lines), symbol, attach_button=False)
         with state_lock:
             state.setdefault("fatigue", {})[key] = {
                 "status": status, "candle_time": candle_time,
