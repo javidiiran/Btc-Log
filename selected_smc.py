@@ -197,8 +197,22 @@ def _run_hourly_fatigue_report(state, save_state, state_lock, symbol):
         key = f"{symbol}:{direction}"
         previous = fatigue_state.get(key, {})
         status = result.get("status", "unknown")
-        should_report = previous.get("status") != status
+        # First healthy observation seeds the baseline silently. An already
+        # fatigued or unknown state is reported immediately; later changes in
+        # either direction produce independent transition alerts.
+        first_observation = "status" not in previous
+        should_report = (
+            previous.get("status") != status
+            and not (first_observation and status == "healthy")
+        )
         if not should_report:
+            if first_observation:
+                with state_lock:
+                    state.setdefault("fatigue", {})[key] = {
+                        "status": status, "candle_time": candle_time,
+                        "score": result.get("score"), "reported_at": None,
+                    }
+                    save_state(state)
             continue
 
         score = result.get("score")
