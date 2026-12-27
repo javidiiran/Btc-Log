@@ -150,8 +150,12 @@ def _record_cycle_finish(state, error=None):
             direction: dict(fatigue.get(f"{symbol}:{direction}", {}))
             for direction in ("bullish", "bearish")
         }
-        monitor = state.get("smc", {}).get("monitor_status", {})
+        smc_state = state.get("smc", {})
+        monitor = smc_state.get("monitor_status", {})
         cycle["smc"] = dict(monitor) if monitor.get("symbol") == symbol else {}
+        latest_events = smc_state.get("latest_event", {})
+        latest_event = latest_events.get(f"{symbol}:{cycle.get('timeframe')}")
+        cycle["latest_event"] = dict(latest_event) if latest_event else {}
     started_at = cycle.get("started_at") or 0
     fatigue_fresh = bool(symbol) and all(
         cycle["fatigue"].get(direction, {}).get("checked_at", 0) >= started_at
