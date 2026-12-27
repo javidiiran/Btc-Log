@@ -77,3 +77,32 @@ def test_report_is_not_marked_delivered_when_chart_generation_fails(monkeypatch)
     with pytest.raises(RuntimeError, match="chart generation failed"):
         selected_smc._send_report("report body", "PF_ETHUSD", attach_button=True)
     assert sent == []
+
+
+
+def test_selection_report_contains_six_timeframe_rating_and_macd(monkeypatch):
+    candle = {"time": 1_700_000_000_000, "close": 123.45}
+    monkeypatch.setattr(selected_smc, "get_candles",
+                        lambda *args, **kwargs: [candle])
+    monkeypatch.setattr(
+        selected_smc, "_indicator_snapshot",
+        lambda symbol: (
+            {tf: "BULLISH" for tf in selected_smc.TIMEFRAMES},
+            {tf: {"direction": "BEARISH"} for tf in selected_smc.TIMEFRAMES},
+            "  ".join(f"{tf}:🟢" for tf in selected_smc.TIMEFRAMES),
+            "  ".join(f"{tf}:🔴" for tf in selected_smc.TIMEFRAMES),
+        ),
+    )
+    sent = []
+    monkeypatch.setattr(
+        selected_smc, "_send_report",
+        lambda report, symbol, attach_button=True:
+            sent.append((report, symbol, attach_button)) or {"ok": True},
+    )
+    assert selected_smc.send_selection_report("PF_ETHUSD", "1h") == {"ok": True}
+    report, symbol, button = sent[0]
+    assert symbol == "PF_ETHUSD" and button is True
+    assert "Technical Rating" in report and "MACD" in report
+    for tf in ("5m", "15m", "30m", "1h", "4h", "1d"):
+        assert f"{tf}:🟢" in report
+        assert f"{tf}:🔴" in report
