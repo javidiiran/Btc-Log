@@ -179,11 +179,7 @@ def scan_selected(state, save_state, state_lock):
 
     report = build_report(event, timeframe)
     markup = {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}]]}
-    _post("sendMessage", data={
-        "chat_id": TELEGRAM_CHAT_ID,
-        "text": report,
-        "reply_markup": json.dumps(markup, ensure_ascii=False),
-    })
+    _send_report(report, symbol, attach_button=True)
     with state_lock:
         smc_state = state.setdefault("smc", {})
         smc_state.setdefault("last_alerted_event", {})[f"{symbol}:{timeframe}"] = event_key
