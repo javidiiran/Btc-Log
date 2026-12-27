@@ -99,11 +99,16 @@ def scan_selected(state, save_state, state_lock):
 
     # The SMC algorithm itself is retained verbatim. These module-level
     # settings select the candle interval consumed by its existing functions.
+    previous_tf = source_smc.TF
+    previous_interval = source_smc.INTERVAL_MS
     source_smc.TF = timeframe
     source_smc.INTERVAL_MS = TF_INTERVAL_MS[timeframe]
     source_smc.LOG.info("Selected-only SMC scan: %s %s", symbol, timeframe)
-
-    event = source_smc._scan_symbol(symbol, lookback=1)
+    try:
+        event = source_smc._scan_symbol(symbol, lookback=1)
+    finally:
+        source_smc.TF = previous_tf
+        source_smc.INTERVAL_MS = previous_interval
     if not event:
         return False
 
