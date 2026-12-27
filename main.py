@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import signal
+import subprocess
 import threading
 import time
 
@@ -23,6 +24,7 @@ RUNNING = True
 POLL_SECONDS = 2
 SCAN_SECONDS = int(os.getenv("SCAN_INTERVAL_SECONDS", "60"))
 MAX_RUNTIME = int(os.getenv("MAX_RUNTIME_SECONDS", str(5 * 60 * 60)))
+AUDIT_PUBLISH_SECONDS = int(os.getenv("AUDIT_PUBLISH_SECONDS", "300"))
 
 
 def _default_state():
@@ -63,6 +65,32 @@ def _shutdown(signum, frame):
     global RUNNING
     RUNNING = False
     LOG.info("Shutdown requested: %s", signum)
+
+
+def _publish_audit_checkpoint():
+    """Publish the latest state.json checkpoint so external verification is not delayed until shutdown."""
+    state_path = os.path.relpath(STATE_FILE)
+    commands = [
+        ["git", "add", state_path],
+        ["git", "diff", "--cached", "--quiet"],
+    ]
+    try:
+        subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True, capture_output=True, text=True)
+        subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True, capture_output=True, text=True)
+        subprocess.run(commands[0], check=True, capture_output=True, text=True)
+        diff = subprocess.run(commands[1], check=False, capture_output=True, text=True)
+        if diff.returncode == 0:
+            return False
+        if diff.returncode != 1:
+            raise RuntimeError(diff.stderr or "Could not inspect staged audit changes")
+        subprocess.run(["git", "commit", "-m", "Update live monitor audit checkpoint [skip ci]"],
+                       check=True, capture_output=True, text=True)
+        subprocess.run(["git", "push", "origin", "HEAD:main"], check=True, capture_output=True, text=True)
+        LOG.info("Published live audit checkpoint to main")
+        return True
+    except Exception:
+        LOG.exception("Could not publish live audit checkpoint; local state remains saved")
+        return False
 
 
 def _utc_ms():
@@ -144,6 +172,7 @@ def main():
     offset = 0
     started = time.monotonic()
     next_scan = 0.0
+    next_audit_publish = time.monotonic() + AUDIT_PUBLISH_SECONDS
     while RUNNING and time.monotonic() - started < MAX_RUNTIME:
         try:
             offset = poll_once(offset, state, save_state)
@@ -170,6 +199,9 @@ def main():
             save_state(state)
             LOG.info("AUDIT_CYCLE %s", json.dumps(state["last_cycle"], ensure_ascii=False, sort_keys=True))
             next_scan = now + SCAN_SECONDS
+        if time.monotonic() >= next_audit_publish:
+            _publish_audit_checkpoint()
+            next_audit_publish = time.monotonic() + AUDIT_PUBLISH_SECONDS
     LOG.info("Runtime window ended; state will be committed by GitHub Actions")
 
 
