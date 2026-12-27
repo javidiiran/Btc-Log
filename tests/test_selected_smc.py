@@ -182,3 +182,31 @@ def test_latest_smc_break_is_saved_even_when_duplicate_alert_is_suppressed(monke
     saved = state["smc"]["latest_event"]["PF_ETHUSD:1h"]
     assert saved["event_id"] == "event-1"
     assert saved["timeframe"] == "1h"
+
+
+
+def test_manual_latest_status_sends_report_then_selected_asset_and_btc_charts(monkeypatch):
+    order = []
+    monkeypatch.setattr(selected_smc, "_post",
+                        lambda method, data: order.append(("text", method, data["text"])) or {"ok": True})
+    monkeypatch.setattr(selected_smc, "_send_nexus_charts",
+                        lambda symbol: order.append(("charts", symbol)))
+    state = {"selection": {"symbol": "PF_ETHUSD", "timeframe": "15m"}}
+    result = selected_smc.send_latest_status_report(state)
+    assert result == {"ok": True}
+    assert order[0][0] == "text"
+    assert "گزارش دستی" in order[0][2]
+    assert order[1] == ("charts", "PF_ETHUSD")
+
+
+def test_latest_status_report_labels_both_hourly_fatigue_directions():
+    state = {
+        "selection": {"symbol": "PF_ETHUSD", "timeframe": "1h"},
+        "fatigue": {
+            "PF_ETHUSD:bullish": {"status": "caution", "score": 35},
+            "PF_ETHUSD:bearish": {"status": "healthy", "score": 0},
+        },
+    }
+    report = selected_smc.build_latest_status_report(state)
+    assert "خستگی صعودی BUY: caution" in report
+    assert "خستگی نزولی SELL: healthy" in report

@@ -235,7 +235,7 @@ def build_latest_status_report(state):
         candle = _format_time(item["candle_time"]) if item.get("candle_time") else "نامشخص"
         score = item.get("score")
         score_text = f" | امتیاز: {score}/100" if score is not None else ""
-        lines.append(f"{label}: {item.get('status', 'نامشخص')}{score_text}")
+        lines.append(f"خستگی {label}: {item.get('status', 'نامشخص')}{score_text}")
         lines.append(f"زمان بررسی: {checked} | کندل مبنا: {candle}")
 
     cycle = state.get("last_cycle", {})
@@ -262,6 +262,13 @@ def send_latest_status_report(state):
     })
     if not isinstance(result, dict) or result.get("ok") is not True:
         raise RuntimeError("Telegram did not confirm delivery of the latest status report")
+    # Keep the manual snapshot data-only: after the text report is delivered,
+    # attach the same selected-asset and BTC charts used by automatic reports.
+    if symbol:
+        try:
+            _send_nexus_charts(symbol)
+        except Exception:
+            LOG.exception("Latest-status text was delivered, but chart attachments failed for %s", symbol)
     return result
 
 
