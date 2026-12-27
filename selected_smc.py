@@ -4,6 +4,7 @@ The Order Block extraction and first-post-creation breakout logic are imported
 unchanged from Scanner-1. Only the timeframe selector and orchestration are
 specific to this application.
 """
+import json
 import logging
 import time
 from datetime import datetime, timezone
@@ -11,7 +12,7 @@ from datetime import datetime, timezone
 from indicators.macd import calculate_macd
 from indicators.technical_ratings import calculate_technical_ratings
 from services.market_data import get_candles, get_rating_candles
-from services.telegram import send_message
+from services.telegram import send_message, _post
 import services.smc_breakout as source_smc
 
 LOG = logging.getLogger("alarm_coin.selected_smc")
@@ -120,7 +121,12 @@ def scan_selected(state, save_state, state_lock):
         return False
 
     report = build_report(event, timeframe)
-    send_message(report)
+    markup = {"inline_keyboard": [[{"text": "انتخاب ارز", "callback_data": "choose_coin:0"}]]}
+    _post("sendMessage", data={
+        "chat_id": __import__("config").TELEGRAM_CHAT_ID,
+        "text": report,
+        "reply_markup": json.dumps(markup, ensure_ascii=False),
+    })
     with state_lock:
         smc_state = state.setdefault("smc", {})
         smc_state.setdefault("last_alerted_event", {})[f"{symbol}:{timeframe}"] = event_key
