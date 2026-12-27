@@ -9,7 +9,6 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .market_data import KrakenPublicClient
 from services.nexus_chart_smc import (
     candles_from_rows, build_all_smc_boxes, ob_price_bounds,
     first_post_creation_breakout,
