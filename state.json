@@ -81,8 +81,8 @@
   },
   "last_cycle": {
     "status": "verified",
-    "started_at": 1798579753756,
-    "completed_at": 1798579754493,
+    "started_at": 1798580063538,
+    "completed_at": 1798580064189,
     "symbol": "PF_TRXUSD",
     "timeframe": "30m",
     "workflow_run_id": "52605519750",
@@ -93,7 +93,7 @@
         "candle_time": 1798574400000,
         "score": 20,
         "reported_at": 1798495709755,
-        "checked_at": 1798579753943,
+        "checked_at": 1798580063715,
         "timeframe": "1h"
       },
       "bearish": {
@@ -101,7 +101,7 @@
         "candle_time": 1798574400000,
         "score": 44,
         "reported_at": 1798575598894,
-        "checked_at": 1798579753943,
+        "checked_at": 1798580063716,
         "timeframe": "1h"
       }
     },
@@ -109,7 +109,7 @@
       "symbol": "PF_TRXUSD",
       "timeframe": "30m",
       "status": "no_break",
-      "checked_at": 1798579754493
+      "checked_at": 1798580064189
     },
     "error": null,
     "current_selection": {
@@ -163,7 +163,7 @@
           "symbol": "PF_XAUTUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798579753119
+          "checked_at": 1798580062944
         },
         "latest_event": {
           "PF_XAUTUSD:30m": {
@@ -215,7 +215,7 @@
           "candle_time": 1798574400000,
           "score": 44,
           "reported_at": 1798549214714,
-          "checked_at": 1798579752705,
+          "checked_at": 1798580062531,
           "timeframe": "1h"
         },
         "PF_XAUTUSD:bearish": {
@@ -223,14 +223,14 @@
           "candle_time": 1798574400000,
           "score": 20,
           "reported_at": 1798547431257,
-          "checked_at": 1798579752705,
+          "checked_at": 1798580062532,
           "timeframe": "1h"
         }
       },
       "last_cycle": {
         "status": "verified",
-        "started_at": 1798579752509,
-        "completed_at": 1798579753119,
+        "started_at": 1798580062348,
+        "completed_at": 1798580062944,
         "symbol": "PF_XAUTUSD",
         "timeframe": "30m",
         "workflow_run_id": "52605519750",
@@ -241,7 +241,7 @@
             "candle_time": 1798574400000,
             "score": 44,
             "reported_at": 1798549214714,
-            "checked_at": 1798579752705,
+            "checked_at": 1798580062531,
             "timeframe": "1h"
           },
           "bearish": {
@@ -249,7 +249,7 @@
             "candle_time": 1798574400000,
             "score": 20,
             "reported_at": 1798547431257,
-            "checked_at": 1798579752705,
+            "checked_at": 1798580062532,
             "timeframe": "1h"
           }
         },
@@ -257,7 +257,7 @@
           "symbol": "PF_XAUTUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798579753119
+          "checked_at": 1798580062944
         },
         "error": null,
         "current_selection": {
@@ -300,7 +300,7 @@
           "symbol": "PF_PUMPUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798579753755
+          "checked_at": 1798580063537
         },
         "latest_event": {
           "PF_PUMPUSD:30m": {
@@ -320,7 +320,7 @@
           "candle_time": 1798574400000,
           "score": 44,
           "reported_at": 1798549217632,
-          "checked_at": 1798579753309,
+          "checked_at": 1798580063120,
           "timeframe": "1h"
         },
         "PF_PUMPUSD:bearish": {
@@ -328,14 +328,14 @@
           "candle_time": 1798574400000,
           "score": 0,
           "reported_at": 1798547433901,
-          "checked_at": 1798579753310,
+          "checked_at": 1798580063120,
           "timeframe": "1h"
         }
       },
       "last_cycle": {
         "status": "verified",
-        "started_at": 1798579753120,
-        "completed_at": 1798579753755,
+        "started_at": 1798580062946,
+        "completed_at": 1798580063537,
         "symbol": "PF_PUMPUSD",
         "timeframe": "30m",
         "workflow_run_id": "52605519750",
@@ -346,7 +346,7 @@
             "candle_time": 1798574400000,
             "score": 44,
             "reported_at": 1798549217632,
-            "checked_at": 1798579753309,
+            "checked_at": 1798580063120,
             "timeframe": "1h"
           },
           "bearish": {
@@ -354,7 +354,7 @@
             "candle_time": 1798574400000,
             "score": 0,
             "reported_at": 1798547433901,
-            "checked_at": 1798579753310,
+            "checked_at": 1798580063120,
             "timeframe": "1h"
           }
         },
@@ -362,7 +362,7 @@
           "symbol": "PF_PUMPUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798579753755
+          "checked_at": 1798580063537
         },
         "error": null,
         "current_selection": {
@@ -405,7 +405,7 @@
           "symbol": "PF_TRXUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798579754493
+          "checked_at": 1798580064189
         },
         "latest_event": {
           "PF_TRXUSD:30m": {
@@ -425,7 +425,7 @@
           "candle_time": 1798574400000,
           "score": 20,
           "reported_at": 1798495709755,
-          "checked_at": 1798579753943,
+          "checked_at": 1798580063715,
           "timeframe": "1h"
         },
         "PF_TRXUSD:bearish": {
@@ -433,14 +433,14 @@
           "candle_time": 1798574400000,
           "score": 44,
           "reported_at": 1798575598894,
-          "checked_at": 1798579753943,
+          "checked_at": 1798580063716,
           "timeframe": "1h"
         }
       },
       "last_cycle": {
         "status": "verified",
-        "started_at": 1798579753756,
-        "completed_at": 1798579754493,
+        "started_at": 1798580063538,
+        "completed_at": 1798580064189,
         "symbol": "PF_TRXUSD",
         "timeframe": "30m",
         "workflow_run_id": "52605519750",
@@ -451,7 +451,7 @@
             "candle_time": 1798574400000,
             "score": 20,
             "reported_at": 1798495709755,
-            "checked_at": 1798579753943,
+            "checked_at": 1798580063715,
             "timeframe": "1h"
           },
           "bearish": {
@@ -459,7 +459,7 @@
             "candle_time": 1798574400000,
             "score": 44,
             "reported_at": 1798575598894,
-            "checked_at": 1798579753943,
+            "checked_at": 1798580063716,
             "timeframe": "1h"
           }
         },
@@ -467,7 +467,7 @@
           "symbol": "PF_TRXUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798579754493
+          "checked_at": 1798580064189
         },
         "error": null,
         "current_selection": {
