@@ -81,8 +81,8 @@
   },
   "last_cycle": {
     "status": "verified",
-    "started_at": 1798680464155,
-    "completed_at": 1798680464770,
+    "started_at": 1798680778788,
+    "completed_at": 1798680779425,
     "symbol": "PF_TRXUSD",
     "timeframe": "30m",
     "workflow_run_id": "52839073047",
@@ -93,7 +93,7 @@
         "candle_time": 1798675200000,
         "score": 8,
         "reported_at": 1798646409381,
-        "checked_at": 1798680464333,
+        "checked_at": 1798680778984,
         "timeframe": "1h"
       },
       "bearish": {
@@ -101,7 +101,7 @@
         "candle_time": 1798675200000,
         "score": 37,
         "reported_at": 1798668041161,
-        "checked_at": 1798680464333,
+        "checked_at": 1798680778985,
         "timeframe": "1h"
       }
     },
@@ -109,7 +109,7 @@
       "symbol": "PF_TRXUSD",
       "timeframe": "30m",
       "status": "no_break",
-      "checked_at": 1798680464770
+      "checked_at": 1798680779425
     },
     "error": null,
     "current_selection": {
@@ -163,7 +163,7 @@
           "symbol": "PF_XAUTUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798680463546
+          "checked_at": 1798680778176
         },
         "latest_event": {
           "PF_XAUTUSD:30m": {
@@ -215,7 +215,7 @@
           "candle_time": 1798675200000,
           "score": 7,
           "reported_at": 1798671641206,
-          "checked_at": 1798680463135,
+          "checked_at": 1798680777743,
           "timeframe": "1h"
         },
         "PF_XAUTUSD:bearish": {
@@ -223,14 +223,14 @@
           "candle_time": 1798675200000,
           "score": 37,
           "reported_at": 1798671644048,
-          "checked_at": 1798680463136,
+          "checked_at": 1798680777744,
           "timeframe": "1h"
         }
       },
       "last_cycle": {
         "status": "verified",
-        "started_at": 1798680462958,
-        "completed_at": 1798680463546,
+        "started_at": 1798680777573,
+        "completed_at": 1798680778176,
         "symbol": "PF_XAUTUSD",
         "timeframe": "30m",
         "workflow_run_id": "52839073047",
@@ -241,7 +241,7 @@
             "candle_time": 1798675200000,
             "score": 7,
             "reported_at": 1798671641206,
-            "checked_at": 1798680463135,
+            "checked_at": 1798680777743,
             "timeframe": "1h"
           },
           "bearish": {
@@ -249,7 +249,7 @@
             "candle_time": 1798675200000,
             "score": 37,
             "reported_at": 1798671644048,
-            "checked_at": 1798680463136,
+            "checked_at": 1798680777744,
             "timeframe": "1h"
           }
         },
@@ -257,7 +257,7 @@
           "symbol": "PF_XAUTUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798680463546
+          "checked_at": 1798680778176
         },
         "error": null,
         "current_selection": {
@@ -291,26 +291,26 @@
       "coin_states": {},
       "smc": {
         "last_alerted_event": {
-          "PF_PUMPUSD:30m": "PF_PUMPUSD:30m:internal:1:1798664400000:1798668000000:1798669800000"
+          "PF_PUMPUSD:30m": "PF_PUMPUSD:30m:swing:1:1798574400000:1798677000000:1798678800000"
         },
         "last_alerted_at": {
-          "PF_PUMPUSD:30m": 1798671651433
+          "PF_PUMPUSD:30m": 1798680653807
         },
         "monitor_status": {
           "symbol": "PF_PUMPUSD",
           "timeframe": "30m",
-          "status": "no_break",
-          "checked_at": 1798680464153
+          "status": "break_detected",
+          "checked_at": 1798680778786
         },
         "latest_event": {
           "PF_PUMPUSD:30m": {
             "direction": "BUY",
             "timeframe": "30m",
-            "candle_time": 1798669800000,
-            "kind": "internal",
-            "event_id": "internal:1:1798664400000:1798668000000:1798669800000",
+            "candle_time": 1798678800000,
+            "kind": "swing",
+            "event_id": "swing:1:1798574400000:1798677000000:1798678800000",
             "symbol": "PF_PUMPUSD",
-            "stored_at": 1798673389041
+            "stored_at": 1798680778786
           }
         }
       },
@@ -320,7 +320,7 @@
           "candle_time": 1798675200000,
           "score": 0,
           "reported_at": 1798671647560,
-          "checked_at": 1798680463732,
+          "checked_at": 1798680778356,
           "timeframe": "1h"
         },
         "PF_PUMPUSD:bearish": {
@@ -328,14 +328,14 @@
           "candle_time": 1798675200000,
           "score": 50,
           "reported_at": 1798678850223,
-          "checked_at": 1798680463733,
+          "checked_at": 1798680778357,
           "timeframe": "1h"
         }
       },
       "last_cycle": {
         "status": "verified",
-        "started_at": 1798680463548,
-        "completed_at": 1798680464153,
+        "started_at": 1798680778178,
+        "completed_at": 1798680778786,
         "symbol": "PF_PUMPUSD",
         "timeframe": "30m",
         "workflow_run_id": "52839073047",
@@ -346,7 +346,7 @@
             "candle_time": 1798675200000,
             "score": 0,
             "reported_at": 1798671647560,
-            "checked_at": 1798680463732,
+            "checked_at": 1798680778356,
             "timeframe": "1h"
           },
           "bearish": {
@@ -354,15 +354,15 @@
             "candle_time": 1798675200000,
             "score": 50,
             "reported_at": 1798678850223,
-            "checked_at": 1798680463733,
+            "checked_at": 1798680778357,
             "timeframe": "1h"
           }
         },
         "smc": {
           "symbol": "PF_PUMPUSD",
           "timeframe": "30m",
-          "status": "no_break",
-          "checked_at": 1798680464153
+          "status": "break_detected",
+          "checked_at": 1798680778786
         },
         "error": null,
         "current_selection": {
@@ -372,11 +372,11 @@
         "latest_event": {
           "direction": "BUY",
           "timeframe": "30m",
-          "candle_time": 1798669800000,
-          "kind": "internal",
-          "event_id": "internal:1:1798664400000:1798668000000:1798669800000",
+          "candle_time": 1798678800000,
+          "kind": "swing",
+          "event_id": "swing:1:1798574400000:1798677000000:1798678800000",
           "symbol": "PF_PUMPUSD",
-          "stored_at": 1798673389041
+          "stored_at": 1798680778786
         },
         "validation": {
           "fatigue_bullish_fresh": true,
@@ -405,7 +405,7 @@
           "symbol": "PF_TRXUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798680464770
+          "checked_at": 1798680779425
         },
         "latest_event": {
           "PF_TRXUSD:30m": {
@@ -425,7 +425,7 @@
           "candle_time": 1798675200000,
           "score": 8,
           "reported_at": 1798646409381,
-          "checked_at": 1798680464333,
+          "checked_at": 1798680778984,
           "timeframe": "1h"
         },
         "PF_TRXUSD:bearish": {
@@ -433,14 +433,14 @@
           "candle_time": 1798675200000,
           "score": 37,
           "reported_at": 1798668041161,
-          "checked_at": 1798680464333,
+          "checked_at": 1798680778985,
           "timeframe": "1h"
         }
       },
       "last_cycle": {
         "status": "verified",
-        "started_at": 1798680464155,
-        "completed_at": 1798680464770,
+        "started_at": 1798680778788,
+        "completed_at": 1798680779425,
         "symbol": "PF_TRXUSD",
         "timeframe": "30m",
         "workflow_run_id": "52839073047",
@@ -451,7 +451,7 @@
             "candle_time": 1798675200000,
             "score": 8,
             "reported_at": 1798646409381,
-            "checked_at": 1798680464333,
+            "checked_at": 1798680778984,
             "timeframe": "1h"
           },
           "bearish": {
@@ -459,7 +459,7 @@
             "candle_time": 1798675200000,
             "score": 37,
             "reported_at": 1798668041161,
-            "checked_at": 1798680464333,
+            "checked_at": 1798680778985,
             "timeframe": "1h"
           }
         },
@@ -467,7 +467,7 @@
           "symbol": "PF_TRXUSD",
           "timeframe": "30m",
           "status": "no_break",
-          "checked_at": 1798680464770
+          "checked_at": 1798680779425
         },
         "error": null,
         "current_selection": {
