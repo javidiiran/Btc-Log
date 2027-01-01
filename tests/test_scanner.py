@@ -2539,7 +2539,8 @@ class MarketWindowLifecycleTests(unittest.TestCase):
             close = [101] * 4 if price_axis_valid else [99] * 4
         return pd.DataFrame({
             "rsi": rsi, "rsi_sig": signal, "close": close,
-            "lr_mid": [100.0] * 4, "lr_slope_pct": [0.25] * 4,
+            "lr_mid": [100.0] * 4,
+            "lr_slope_pct": ([0.25] * 4 if side == "BUY" else [-0.25] * 4),
         }, index=idx)
 
     def test_valid_cross_opens_window_and_stores_rating_and_slope(self):
