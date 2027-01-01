@@ -89,7 +89,8 @@ class CrossTests(unittest.TestCase):
         frame = pd.DataFrame({"rsi": [40.0, 42.0, 55.0, 57.0],
                               "rsi_sig": [45.0, 45.0, 50.0, 51.0],
                               "close": [99.0, 99.0, 98.0, 100.0],
-                              "lr_mid": [100.0, 100.0, 100.0, 100.0]}, index=idx)
+                              "lr_mid": [100.0, 100.0, 100.0, 100.0],
+                              "lr_slope_pct": [0.2] * 4}, index=idx)
         window = evaluate_btc_market_window(frame, now=idx[-1] + pd.Timedelta(minutes=1))
         self.assertTrue(window["open"])
         self.assertEqual(window["side"], "BUY")
@@ -103,7 +104,8 @@ class CrossTests(unittest.TestCase):
         frame = pd.DataFrame({"rsi": [60.0, 58.0, 45.0, 43.0],
                               "rsi_sig": [55.0, 55.0, 50.0, 49.0],
                               "close": [101.0, 101.0, 102.0, 102.0],
-                              "lr_mid": [100.0] * 4}, index=idx)
+                              "lr_mid": [100.0] * 4,
+                              "lr_slope_pct": [-0.2] * 4}, index=idx)
         window = evaluate_btc_market_window(frame, now=idx[-1] + pd.Timedelta(minutes=1))
         self.assertTrue(window["open"])
         self.assertEqual(window["side"], "SELL")
@@ -112,7 +114,8 @@ class CrossTests(unittest.TestCase):
         from scanner import evaluate_btc_market_window
         idx = pd.date_range("2026-01-01T00:00:00Z", periods=3, freq="1h")
         frame = pd.DataFrame({"rsi": [40.0, 42.0, 55.0], "rsi_sig": [45.0, 45.0, 50.0],
-                              "close": [99.0] * 3, "lr_mid": [100.0] * 3}, index=idx)
+                              "close": [99.0] * 3, "lr_mid": [100.0] * 3,
+                              "lr_slope_pct": [0.2] * 3}, index=idx)
         window = evaluate_btc_market_window(frame, now=idx[2] + pd.Timedelta(hours=8, minutes=1))
         self.assertFalse(window["open"])
         self.assertIsNone(window["side"])
@@ -123,7 +126,8 @@ class CrossTests(unittest.TestCase):
         frame = pd.DataFrame({"rsi": [40.0, 42.0, 55.0, 60.0, 55.0],
                               "rsi_sig": [45.0, 45.0, 50.0, 50.0, 60.0],
                               "close": [99.0, 99.0, 99.0, 101.0, 101.0],
-                              "lr_mid": [100.0] * 5}, index=idx)
+                              "lr_mid": [100.0] * 5,
+                              "lr_slope_pct": [-0.2] * 5}, index=idx)
         window = evaluate_btc_market_window(frame, now=idx[-1] + pd.Timedelta(hours=1, minutes=1))
         self.assertTrue(window["open"])
         self.assertEqual(window["side"], "SELL")
@@ -3446,3 +3450,63 @@ class PriorityMoverLogRegBypassTests(unittest.TestCase):
         self.assertLess(candidate["logreg_slope_pct"], 0)
         self.assertTrue(candidate["priority_48h_move"])
         self.assertAlmostEqual(candidate["priority_48h_change_pct"], 12.5)
+
+
+class BtcLogRegWindowGateTests(unittest.TestCase):
+    def _frame(self, side, slope):
+        index = pd.date_range("2027-01-01T00:00:00Z", periods=4, freq="1h")
+        if side == "BUY":
+            rsi, signal = [40.0, 42.0, 55.0, 57.0], [45.0, 45.0, 50.0, 51.0]
+            close = [99.0, 99.0, 98.0, 100.0]
+        else:
+            rsi, signal = [60.0, 58.0, 45.0, 43.0], [55.0, 55.0, 50.0, 49.0]
+            close = [101.0, 101.0, 102.0, 102.0]
+        return pd.DataFrame({
+            "rsi": rsi, "rsi_sig": signal, "close": close,
+            "lr_mid": [100.0] * 4, "lr_slope_pct": [slope] * 4,
+        }, index=index)
+
+    def test_buy_window_requires_positive_btc_logreg_slope(self):
+        from scanner import evaluate_btc_market_window
+        now = pd.Timestamp("2027-01-01T04:01:00Z")
+        aligned = evaluate_btc_market_window(self._frame("BUY", 0.25), now=now)
+        opposed = evaluate_btc_market_window(self._frame("BUY", -0.25), now=now)
+        self.assertTrue(aligned["open"])
+        self.assertFalse(opposed["open"])
+        self.assertIn("شیب محور میانی LogReg", opposed["reason"])
+
+    def test_sell_window_requires_negative_btc_logreg_slope(self):
+        from scanner import evaluate_btc_market_window
+        now = pd.Timestamp("2027-01-01T04:01:00Z")
+        aligned = evaluate_btc_market_window(self._frame("SELL", -0.25), now=now)
+        opposed = evaluate_btc_market_window(self._frame("SELL", 0.25), now=now)
+        self.assertTrue(aligned["open"])
+        self.assertFalse(opposed["open"])
+
+    def test_only_slope_rejected_windows_are_recorded_and_reported(self):
+        from scanner import update_market_window_history, format_market_window_report
+        frame = self._frame("BUY", -0.25)
+        state = {}
+        update_market_window_history(
+            state, frame, now=pd.Timestamp("2027-01-01T04:01:00Z")
+        )
+        self.assertIsNone(state.get("active_market_window"))
+        self.assertEqual(len(state["market_window_history"]), 1)
+        rejected = state["market_window_history"][0]
+        self.assertEqual(rejected["status"], "rejected")
+        self.assertIn("تنها شرط ردشده", rejected["close_reason"])
+        report = format_market_window_report({
+            "open": False, "history_24h": state["market_window_history"],
+            "btc_lr_mid_slope_pct": -0.25,
+        })
+        self.assertIn("رد شد؛ باز نشد", report)
+        self.assertIn("شیب BTC 1h", report)
+
+    def test_signal_direction_must_match_latest_btc_slope(self):
+        from scanner import btc_logreg_slope_matches_side
+        self.assertTrue(btc_logreg_slope_matches_side("BUY", 0.1))
+        self.assertTrue(btc_logreg_slope_matches_side("SELL", -0.1))
+        self.assertFalse(btc_logreg_slope_matches_side("BUY", -0.1))
+        self.assertFalse(btc_logreg_slope_matches_side("SELL", 0.1))
+        self.assertFalse(btc_logreg_slope_matches_side("BUY", 0.0))
+        self.assertFalse(btc_logreg_slope_matches_side("BUY", None))
