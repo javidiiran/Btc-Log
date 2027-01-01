@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 import pandas as pd
 
@@ -3505,9 +3506,77 @@ class BtcLogRegWindowGateTests(unittest.TestCase):
 
     def test_signal_direction_must_match_latest_btc_slope(self):
         from scanner import btc_logreg_slope_matches_side
-        self.assertTrue(btc_logreg_slope_matches_side("BUY", 0.1))
-        self.assertTrue(btc_logreg_slope_matches_side("SELL", -0.1))
+        self.assertTrue(btc_logreg_slope_matches_side("BUY", 0.0000001))
+        self.assertTrue(btc_logreg_slope_matches_side("SELL", -0.0000001))
         self.assertFalse(btc_logreg_slope_matches_side("BUY", -0.1))
         self.assertFalse(btc_logreg_slope_matches_side("SELL", 0.1))
         self.assertFalse(btc_logreg_slope_matches_side("BUY", 0.0))
         self.assertFalse(btc_logreg_slope_matches_side("BUY", None))
+
+    def test_buy_window_uses_latest_closed_ols_slope_not_slope_at_rsi_cross(self):
+        from scanner import update_market_window_history, evaluate_btc_market_window
+        frame = self._frame("BUY")
+        frame.iloc[2, frame.columns.get_loc("lr_slope_pct")] = -0.8
+        frame.iloc[-1, frame.columns.get_loc("lr_slope_pct")] = 0.000001
+        now = pd.Timestamp("2026-12-29T04:01:00Z")
+        evaluated = evaluate_btc_market_window(frame, now=now)
+        state = {}
+        opened = update_market_window_history(state, frame, now=now)
+        self.assertTrue(evaluated["open"])
+        self.assertEqual(evaluated["btc_lr_mid_slope_pct"], 0.000001)
+        self.assertTrue(opened["open"])
+        self.assertEqual(opened["side"], "BUY")
+        self.assertEqual(state["active_market_window"]["btc_lr_mid_slope_pct"], 0.000001)
+
+    def test_sell_window_uses_latest_closed_ols_slope_not_slope_at_rsi_cross(self):
+        from scanner import update_market_window_history, evaluate_btc_market_window
+        frame = self._frame("SELL")
+        frame.iloc[2, frame.columns.get_loc("lr_slope_pct")] = 0.8
+        frame.iloc[-1, frame.columns.get_loc("lr_slope_pct")] = -0.000001
+        now = pd.Timestamp("2026-12-29T04:01:00Z")
+        evaluated = evaluate_btc_market_window(frame, now=now)
+        state = {}
+        opened = update_market_window_history(state, frame, now=now)
+        self.assertTrue(evaluated["open"])
+        self.assertEqual(evaluated["btc_lr_mid_slope_pct"], -0.000001)
+        self.assertTrue(opened["open"])
+        self.assertEqual(opened["side"], "SELL")
+        self.assertEqual(state["active_market_window"]["btc_lr_mid_slope_pct"], -0.000001)
+
+    def test_rejected_window_uses_latest_slope_even_when_cross_slope_was_aligned(self):
+        from scanner import update_market_window_history
+        frame = self._frame("BUY")
+        frame.iloc[2, frame.columns.get_loc("lr_slope_pct")] = 0.7
+        frame.iloc[-1, frame.columns.get_loc("lr_slope_pct")] = -0.000001
+        state = {}
+        update_market_window_history(
+            state, frame, now=pd.Timestamp("2026-12-29T04:01:00Z")
+        )
+        self.assertIsNone(state.get("active_market_window"))
+        rejected = state["market_window_history"][0]
+        self.assertEqual(rejected["status"], "rejected")
+        self.assertEqual(rejected["btc_lr_mid_slope_pct"], -0.000001)
+        self.assertEqual(state["pending_market_window_events"][0]["type"], "rejected")
+
+    def test_latest_open_btc_candle_is_ignored_when_reading_logreg_slope(self):
+        from scanner import closed_candles, latest_closed_btc_logreg_slope
+        index = pd.date_range("2027-01-01T00:00:00Z", periods=4, freq="1h")
+        frame = pd.DataFrame({"lr_slope_pct": [0.1, 0.2, 0.3, -0.9]}, index=index)
+        closed = closed_candles(frame, 3600, now=index[-1] + pd.Timedelta(minutes=30))
+        self.assertEqual(len(closed), 3)
+        self.assertEqual(latest_closed_btc_logreg_slope(closed), 0.3)
+
+    def test_signal_gate_rechecks_fresh_btc_closed_candle_slope(self):
+        from scanner import check_entry
+        btc_data = self._frame("BUY")
+        btc_data.iloc[-1, btc_data.columns.get_loc("lr_slope_pct")] = -0.000001
+        market_window = {
+            "open": True, "side": "BUY",
+            "expires_at": "2027-01-01T07:00:00+00:00",
+            "btc_lr_mid_slope_pct": 0.5,
+        }
+        candidate = {"symbol": "PF_TEST", "side": "BUY"}
+        result = asyncio.run(check_entry(
+            None, None, candidate, market_window=market_window, btc_data=btc_data
+        ))
+        self.assertIsNone(result)
