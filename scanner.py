@@ -2340,13 +2340,24 @@ def btc_rsi_threshold_breached(side, value):
     return value > 52.0 if side == "BUY" else value < 48.0 if side == "SELL" else False
 
 
+def btc_logreg_slope_matches_side(side, slope):
+    """BTC 1h LogReg midline slope must point in the same direction as the window/signal."""
+    try:
+        slope = float(slope)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    if not np.isfinite(slope) or slope == 0:
+        return False
+    return slope > 0 if side == "BUY" else slope < 0 if side == "SELL" else False
+
+
 def evaluate_btc_market_window(d, now=None):
-    """Validate the permitted BTC crossover; seven hours activates RSI invalidation, not expiry."""
+    """Validate the BTC RSI crossover and require its 1h LogReg slope to agree with its direction."""
     closed = {"open": False, "side": None, "cross_time": None, "expires_at": None,
               "remaining_minutes": 0.0, "age_hours": None,
               "cross_axis_position": "نامشخص", "rsi_at_cross": None,
               "price_at_cross": None, "logreg_mid_at_cross": None,
-              "price_axis_position": "نامشخص",
+              "price_axis_position": "نامشخص", "btc_lr_mid_slope_pct": None,
               "reason": "تقاطع معتبر RSI بیت‌کوین موجود نیست"}
     if d is None or d.empty or len(d) < 2:
         return closed
@@ -2369,6 +2380,8 @@ def evaluate_btc_market_window(d, now=None):
             return {**closed, "reason": "داده تقاطع RSI یا زمان آن معتبر نیست"}
         side = "BUY" if previous_diff < 0 < current_diff else ("SELL" if previous_diff > 0 > current_diff else None)
         axis_ok = btc_rsi_cross_confirms_side(d, cross_index, side, evidence)
+        cross_slope = float(d.iloc[cross_index].get("lr_slope_pct", float("nan")))
+        slope_ok = btc_logreg_slope_matches_side(side, cross_slope)
         axis_position = (
             "زیر RSI 50" if rsi_at_cross < 50
             else "بالای RSI 50" if rsi_at_cross > 50
@@ -2377,10 +2390,14 @@ def evaluate_btc_market_window(d, now=None):
         guard_starts = cross_at + pd.Timedelta(hours=7)
         base = {"side": side, "cross_time": cross_at.isoformat(), "expires_at": guard_starts.isoformat(),
                 "age_hours": age_hours, "remaining_minutes": max(0.0, (guard_starts-current_time).total_seconds()/60.0),
-                "cross_axis_position": axis_position, **evidence}
+                "cross_axis_position": axis_position,
+                "btc_lr_mid_slope_pct": cross_slope, **evidence}
         if not axis_ok:
             return {**closed, **base, "side": None,
                     "reason": "برای پنجره بیت‌کوین، هم RSI لحظه تقاطع و هم قیمت همان لحظه نسبت به محور میانی LogReg باید هم‌جهت باشند"}
+        if not slope_ok:
+            return {**closed, **base, "side": None,
+                    "reason": "پنجره به‌دلیل مخالف بودن شیب محور میانی LogReg یک‌ساعته بیت‌کوین با جهت تقاطع رد شد"}
         if age_hours >= 7.0:
             closed_rsi = float(d.iloc[-1]["rsi"])
             if btc_rsi_threshold_breached(side, closed_rsi):
@@ -2447,7 +2464,28 @@ def update_market_window_history(state, d, technical_rating=None, live_rsi=None,
                 state["active_market_window"] = None
                 active = None
             within_window_lifetime = now < cross_at + pd.Timedelta(hours=7)
-            if axis_ok and within_window_lifetime and active is None:
+            try:
+                cross_slope = float(cross.get("lr_slope_pct"))
+            except (TypeError, ValueError):
+                cross_slope = float("nan")
+            slope_ok = btc_logreg_slope_matches_side(cross_side, cross_slope)
+            if axis_ok and within_window_lifetime and active is None and not slope_ok:
+                rejected = {
+                    "window_id": cross_id, "side": cross_side,
+                    "cross_direction": cross_side, "permitted_direction": None,
+                    "cross_time": cross_id, "started_at": cross_id, "ended_at": cross_id,
+                    "btc_lr_mid_slope_pct": cross_slope,
+                    "rsi_at_cross": rsi_at_cross,
+                    "price_at_cross": cross_snapshot.get("price_at_cross"),
+                    "logreg_mid_at_cross": cross_snapshot.get("logreg_mid_at_cross"),
+                    "price_axis_position": cross_snapshot.get("price_axis_position", "نامشخص"),
+                    "cross_axis_position": axis_position,
+                    "status": "rejected",
+                    "close_reason": "تنها شرط ردشده: شیب محور میانی LogReg یک‌ساعته بیت‌کوین با جهت پنجره مخالف بود",
+                }
+                store_history(rejected)
+                pending.append({"type": "rejected", "window": dict(rejected)})
+            if axis_ok and within_window_lifetime and active is None and slope_ok:
                 guard_starts = cross_at + pd.Timedelta(hours=7)
                 active = {
                     "window_id": cross_id, "side": cross_side, "cross_direction": cross_side,
@@ -2459,6 +2497,7 @@ def update_market_window_history(state, d, technical_rating=None, live_rsi=None,
                     "price_at_cross": cross_snapshot.get("price_at_cross"),
                     "logreg_mid_at_cross": cross_snapshot.get("logreg_mid_at_cross"),
                     "price_axis_position": cross_snapshot.get("price_axis_position", "نامشخص"),
+                    "btc_lr_mid_slope_pct": cross_slope,
                     "status": "open", "close_reason": None,
                 }
                 state["active_market_window"] = active
@@ -2569,6 +2608,7 @@ def format_market_window_report(window):
         f"شروع پنجره فعلی: {market_window_time(window.get('started_at')) if window.get('started_at') else 'ندارد'}",
         f"شروع بررسی RSI پس از هفت ساعت: {market_window_time(window.get('expires_at')) if window.get('expires_at') else 'ندارد'}",
         f"شیب محور میانی LogReg بیت‌کوین: {slope_text}",
+        "شرط اختصاصی BTC-Log: فقط پنجره و سیگنال هم‌جهت با شیب 1h بیت‌کوین مجاز است.",
         f"Technical Rating بیت‌کوین | 5m، 15m، 30m، 1h، 4h، 1d: {rating_line}",
         "",
         "📚 تمام پنجره‌های ۲۴ ساعت گذشته (زمان‌ها به وقت تهران):",
@@ -2577,17 +2617,22 @@ def format_market_window_report(window):
     if not history:
         lines.append("در ۲۴ ساعت گذشته پنجره‌ای ثبت نشده است.")
     for i, item in enumerate(history, 1):
-        status = "باز" if item.get("status") == "open" else "بسته"
+        status = (
+            "باز" if item.get("status") == "open" else
+            "رد شد؛ باز نشد" if item.get("status") == "rejected" else "بسته"
+        )
         end_label = (
             f"شروع پایش RSI: {market_window_time(item.get('expires_at'))}"
             if item.get("status") == "open" and item.get("expires_at")
+            else f"زمان بررسی: {market_window_time(item.get('cross_time'))}"
+            if item.get("status") == "rejected"
             else f"پایان: {market_window_time(item.get('ended_at')) if item.get('ended_at') else 'نامشخص'}"
         )
         lines.append(
             f"{i}. جهت تقاطع: {item.get('cross_direction', item.get('side', 'نامشخص'))} | "
             f"جهت مجاز: {item.get('permitted_direction', 'هیچ‌کدام')} | {status}\n"
             f"شروع: {market_window_time(item.get('started_at') or item.get('cross_time'))} | "
-            f"{end_label} | علت پایان: {item.get('close_reason') or '—'}"
+            f"{end_label} | شیب BTC 1h: {_display_number(item.get('btc_lr_mid_slope_pct'), 6)}% | علت: {item.get('close_reason') or '—'}"
         )
     lines.append(f"علت وضعیت فعلی: {window.get('reason', 'نامشخص')}")
     return "\n".join(lines)
@@ -2596,7 +2641,11 @@ def format_market_window_report(window):
 def format_market_window_transition(event, window):
     item = event.get("window") or {}
     opened = event.get("type") == "opened"
-    headline = "🟢 پنجره BUY باز شد" if opened and item.get("side") == "BUY" else (
+    rejected = event.get("type") == "rejected"
+    headline = (
+        "⛔ پنجره BUY به‌دلیل شیب مخالف LogReg باز نشد" if rejected and item.get("side") == "BUY" else
+        "⛔ پنجره SELL به‌دلیل شیب مخالف LogReg باز نشد" if rejected else
+        "🟢 پنجره BUY باز شد" if opened and item.get("side") == "BUY" else
         "🔴 پنجره SELL باز شد" if opened else "⚪ پنجره بازار بسته شد"
     )
     reason = item.get("close_reason") or "تقاطع مجاز ثبت شد"
@@ -2604,7 +2653,8 @@ def format_market_window_transition(event, window):
         f"{headline}\n"
         f"جهت تقاطع: {item.get('cross_direction', item.get('side', 'نامشخص'))}\n"
         f"جهت مجاز در این پنجره: {item.get('permitted_direction') or 'هیچ‌کدام'}\n"
-        f"شروع: {market_window_time(item.get('started_at') or item.get('cross_time'))}\n"
+        f"شیب محور میانی LogReg بیت‌کوین 1h: {_display_number(item.get('btc_lr_mid_slope_pct'), 6)}%\n"
+        f"شروع/زمان بررسی: {market_window_time(item.get('started_at') or item.get('cross_time'))}\n"
         f"پایان: {market_window_time(item.get('ended_at') or item.get('expires_at')) if (item.get('ended_at') or item.get('expires_at')) else 'هنوز باز'}\n"
         f"علت: {reason}\n\n"
         + format_market_window_report(window)
@@ -3724,6 +3774,14 @@ def calculate_trade_plan(side, entry, hourly_last10, logreg_upper=None, logreg_l
 async def check_entry(session, sem, candidate, market_prices=None, market_window=None):
     symbol, side = candidate["symbol"], candidate["side"]
     if not market_window_allows_side(market_window, side):
+        return None
+    if not btc_logreg_slope_matches_side(
+        side, (market_window or {}).get("btc_lr_mid_slope_pct")
+    ):
+        logging.info(
+            "%s %s entry rejected: BTC 1h LogReg midline slope is missing or opposed",
+            symbol, side,
+        )
         return None
     async with sem:
         try:
