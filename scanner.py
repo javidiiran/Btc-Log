@@ -2351,6 +2351,22 @@ def btc_logreg_slope_matches_side(side, slope):
     return slope > 0 if side == "BUY" else slope < 0 if side == "SELL" else False
 
 
+def latest_closed_btc_logreg_slope(d):
+    """Return the LogReg indicator slope calculated at the latest CLOSED BTC 1h candle.
+
+    The supplied frame must already be the output of indicators(closed_candles(...)).
+    The slope itself is the indicator's rolling OLS over LOOKBACK candles, not a
+    one-candle price change and not the value stored at the RSI crossover.
+    """
+    if d is None or d.empty or "lr_slope_pct" not in d:
+        return None
+    try:
+        slope = float(d.iloc[-1]["lr_slope_pct"])
+    except (TypeError, ValueError, OverflowError, KeyError):
+        return None
+    return slope if np.isfinite(slope) else None
+
+
 def evaluate_btc_market_window(d, now=None):
     """Validate the BTC RSI crossover and require its 1h LogReg slope to agree with its direction."""
     closed = {"open": False, "side": None, "cross_time": None, "expires_at": None,
@@ -2380,8 +2396,8 @@ def evaluate_btc_market_window(d, now=None):
             return {**closed, "reason": "داده تقاطع RSI یا زمان آن معتبر نیست"}
         side = "BUY" if previous_diff < 0 < current_diff else ("SELL" if previous_diff > 0 > current_diff else None)
         axis_ok = btc_rsi_cross_confirms_side(d, cross_index, side, evidence)
-        cross_slope = float(d.iloc[cross_index].get("lr_slope_pct", float("nan")))
-        slope_ok = btc_logreg_slope_matches_side(side, cross_slope)
+        latest_slope = latest_closed_btc_logreg_slope(d)
+        slope_ok = btc_logreg_slope_matches_side(side, latest_slope)
         axis_position = (
             "زیر RSI 50" if rsi_at_cross < 50
             else "بالای RSI 50" if rsi_at_cross > 50
@@ -2391,7 +2407,9 @@ def evaluate_btc_market_window(d, now=None):
         base = {"side": side, "cross_time": cross_at.isoformat(), "expires_at": guard_starts.isoformat(),
                 "age_hours": age_hours, "remaining_minutes": max(0.0, (guard_starts-current_time).total_seconds()/60.0),
                 "cross_axis_position": axis_position,
-                "btc_lr_mid_slope_pct": cross_slope, **evidence}
+                "btc_lr_mid_slope_pct": latest_slope,
+                "btc_lr_mid_slope_checked_at": pd.Timestamp(d.index[-1]).isoformat(),
+                **evidence}
         if not axis_ok:
             return {**closed, **base, "side": None,
                     "reason": "برای پنجره بیت‌کوین، هم RSI لحظه تقاطع و هم قیمت همان لحظه نسبت به محور میانی LogReg باید هم‌جهت باشند"}
@@ -2464,17 +2482,18 @@ def update_market_window_history(state, d, technical_rating=None, live_rsi=None,
                 state["active_market_window"] = None
                 active = None
             within_window_lifetime = now < cross_at + pd.Timedelta(hours=7)
-            try:
-                cross_slope = float(cross.get("lr_slope_pct"))
-            except (TypeError, ValueError):
-                cross_slope = float("nan")
-            slope_ok = btc_logreg_slope_matches_side(cross_side, cross_slope)
+            # The RSI crossover determines the window direction/time, but the
+            # direction gate uses the latest complete LogReg OLS value calculated
+            # from the rolling LOOKBACK of CLOSED BTC 1h candles.
+            latest_slope = latest_closed_btc_logreg_slope(d)
+            slope_ok = btc_logreg_slope_matches_side(cross_side, latest_slope)
             if axis_ok and within_window_lifetime and active is None and not slope_ok:
                 rejected = {
                     "window_id": cross_id, "side": cross_side,
                     "cross_direction": cross_side, "permitted_direction": None,
                     "cross_time": cross_id, "started_at": cross_id, "ended_at": cross_id,
-                    "btc_lr_mid_slope_pct": cross_slope,
+                    "btc_lr_mid_slope_pct": latest_slope,
+                    "btc_lr_mid_slope_checked_at": pd.Timestamp(d.index[-1]).isoformat(),
                     "rsi_at_cross": rsi_at_cross,
                     "price_at_cross": cross_snapshot.get("price_at_cross"),
                     "logreg_mid_at_cross": cross_snapshot.get("logreg_mid_at_cross"),
@@ -2497,7 +2516,8 @@ def update_market_window_history(state, d, technical_rating=None, live_rsi=None,
                     "price_at_cross": cross_snapshot.get("price_at_cross"),
                     "logreg_mid_at_cross": cross_snapshot.get("logreg_mid_at_cross"),
                     "price_axis_position": cross_snapshot.get("price_axis_position", "نامشخص"),
-                    "btc_lr_mid_slope_pct": cross_slope,
+                    "btc_lr_mid_slope_pct": latest_slope,
+                    "btc_lr_mid_slope_checked_at": pd.Timestamp(d.index[-1]).isoformat(),
                     "status": "open", "close_reason": None,
                 }
                 state["active_market_window"] = active
@@ -3771,13 +3791,19 @@ def calculate_trade_plan(side, entry, hourly_last10, logreg_upper=None, logreg_l
         pass
     return result
 
-async def check_entry(session, sem, candidate, market_prices=None, market_window=None):
+async def check_entry(session, sem, candidate, market_prices=None, market_window=None, btc_data=None):
     symbol, side = candidate["symbol"], candidate["side"]
     if not market_window_allows_side(market_window, side):
         return None
-    if not btc_logreg_slope_matches_side(
-        side, (market_window or {}).get("btc_lr_mid_slope_pct")
-    ):
+    # Main scan passes a freshly fetched, closed-candle BTC indicator frame here.
+    # Keep the snapshot fallback for isolated legacy callers, but never use the
+    # immutable RSI-cross slope as the signal-time direction gate.
+    signal_slope = (
+        latest_closed_btc_logreg_slope(btc_data)
+        if btc_data is not None
+        else (market_window or {}).get("btc_lr_mid_slope_pct")
+    )
+    if not btc_logreg_slope_matches_side(side, signal_slope):
         logging.info(
             "%s %s entry rejected: BTC 1h LogReg midline slope is missing or opposed",
             symbol, side,
@@ -4206,8 +4232,29 @@ async def main():
                     logging.warning("Market-window lifecycle state publish failed: %s", exc)
             # The latest top-10 snapshot is stored silently; the user requests its report from the Telegram button.
             signal_pool = build_signal_basket(candidates, reserve_candidates)
+            # Refresh BTC exactly once at the signal boundary, then share the
+            # same latest-closed 1h LogReg calculation across every candidate.
+            signal_btc_data = None
+            signal_market_window = dict(market_window)
+            try:
+                signal_btc_frame = await candles(session, "PF_XBTUSD", "1h", LOOKBACK + 35)
+                signal_btc_closed = closed_candles(signal_btc_frame, 3600)
+                if signal_btc_closed is not None and len(signal_btc_closed) >= LOOKBACK:
+                    signal_btc_data = indicators(signal_btc_closed)
+                    signal_market_window["btc_lr_mid_slope_pct"] = latest_closed_btc_logreg_slope(signal_btc_data)
+                else:
+                    signal_market_window["btc_lr_mid_slope_pct"] = None
+            except Exception as exc:
+                logging.warning("Fresh BTC 1h LogReg slope unavailable at signal boundary: %s", exc)
+                signal_market_window["btc_lr_mid_slope_pct"] = None
             entries = await asyncio.gather(
-                *(check_entry(session, sem, c, market_prices, market_window) for c in signal_pool)
+                *(
+                    check_entry(
+                        session, sem, c, market_prices, signal_market_window,
+                        btc_data=signal_btc_data,
+                    )
+                    for c in signal_pool
+                )
             )
             daily_top10_symbols = {
                 item.get("symbol") for item in candidates if item.get("symbol")
