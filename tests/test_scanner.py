@@ -3515,10 +3515,10 @@ class BtcLogRegWindowGateTests(unittest.TestCase):
 
     def test_buy_window_uses_latest_closed_ols_slope_not_slope_at_rsi_cross(self):
         from scanner import update_market_window_history, evaluate_btc_market_window
-        frame = self._frame("BUY")
+        frame = self._frame("BUY", 0.25)
         frame.iloc[2, frame.columns.get_loc("lr_slope_pct")] = -0.8
         frame.iloc[-1, frame.columns.get_loc("lr_slope_pct")] = 0.000001
-        now = pd.Timestamp("2026-12-29T04:01:00Z")
+        now = pd.Timestamp("2027-01-01T04:01:00Z")
         evaluated = evaluate_btc_market_window(frame, now=now)
         state = {}
         opened = update_market_window_history(state, frame, now=now)
@@ -3530,10 +3530,10 @@ class BtcLogRegWindowGateTests(unittest.TestCase):
 
     def test_sell_window_uses_latest_closed_ols_slope_not_slope_at_rsi_cross(self):
         from scanner import update_market_window_history, evaluate_btc_market_window
-        frame = self._frame("SELL")
+        frame = self._frame("SELL", -0.25)
         frame.iloc[2, frame.columns.get_loc("lr_slope_pct")] = 0.8
         frame.iloc[-1, frame.columns.get_loc("lr_slope_pct")] = -0.000001
-        now = pd.Timestamp("2026-12-29T04:01:00Z")
+        now = pd.Timestamp("2027-01-01T04:01:00Z")
         evaluated = evaluate_btc_market_window(frame, now=now)
         state = {}
         opened = update_market_window_history(state, frame, now=now)
@@ -3545,12 +3545,12 @@ class BtcLogRegWindowGateTests(unittest.TestCase):
 
     def test_rejected_window_uses_latest_slope_even_when_cross_slope_was_aligned(self):
         from scanner import update_market_window_history
-        frame = self._frame("BUY")
+        frame = self._frame("BUY", 0.25)
         frame.iloc[2, frame.columns.get_loc("lr_slope_pct")] = 0.7
         frame.iloc[-1, frame.columns.get_loc("lr_slope_pct")] = -0.000001
         state = {}
         update_market_window_history(
-            state, frame, now=pd.Timestamp("2026-12-29T04:01:00Z")
+            state, frame, now=pd.Timestamp("2027-01-01T04:01:00Z")
         )
         self.assertIsNone(state.get("active_market_window"))
         rejected = state["market_window_history"][0]
@@ -3568,7 +3568,7 @@ class BtcLogRegWindowGateTests(unittest.TestCase):
 
     def test_signal_gate_rechecks_fresh_btc_closed_candle_slope(self):
         from scanner import check_entry
-        btc_data = self._frame("BUY")
+        btc_data = self._frame("BUY", 0.25)
         btc_data.iloc[-1, btc_data.columns.get_loc("lr_slope_pct")] = -0.000001
         market_window = {
             "open": True, "side": "BUY",
